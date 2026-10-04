@@ -4,7 +4,7 @@ export function apiAssetUrl(path) {
   if (!path) return ''
   const normalizedPath = path.startsWith('/') ? path : `/${path}`
   if (normalizedPath.startsWith('/uploads/products/')) return `${new URL(API_BASE_URL).origin}${normalizedPath}`
-  if (normalizedPath.startsWith('/clothing-images/')) return `${window.location.origin}${normalizedPath}`
+  if (normalizedPath.startsWith('/clothing-images/')) return `${import.meta.env.BASE_URL}${normalizedPath.slice(1)}`
   return ''
 }
 

@@ -3,6 +3,6 @@ import { defineConfig } from 'vite'
 
 // https://vite.dev/config/
 export default defineConfig({
-  base: process.env.GITHUB_PAGES === 'true' ? '/Men-s-Clothing-E-Commerce-Website/' : '/',
+  base: process.env.GITHUB_PAGES === 'true' ? '/clothing-ecommerce-website/' : '/',
   plugins: [react()],
 })
