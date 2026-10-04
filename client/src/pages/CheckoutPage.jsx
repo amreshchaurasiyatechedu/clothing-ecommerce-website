@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ArrowRight, Banknote, Check, CreditCard, Smartphone } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
-import { useStore } from '../context/StoreContext.jsx'
+import { useStore } from '../context/useStore.js'
 import { apiAssetUrl, apiRequest } from '../lib/authApi.js'
 import { formatPrice, products } from '../data/products.js'
 import { indianStates } from '../data/indianStates.js'

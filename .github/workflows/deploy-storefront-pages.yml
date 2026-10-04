@@ -25,11 +25,20 @@ jobs:
         with:
           node-version: 20
       - name: Install storefront dependencies
-        run: npm install --prefix client
+        run: npm ci --prefix client
+      - name: Validate storefront API URL
+        env:
+          VITE_API_URL: ${{ vars.VITE_API_URL }}
+        run: |
+          if [ -z "$VITE_API_URL" ]; then
+            echo "::error::Set the VITE_API_URL repository variable to the deployed API base URL ending in /api/v1."
+            exit 1
+          fi
       - name: Build storefront for GitHub Pages
         run: npm run build --prefix client
         env:
           GITHUB_PAGES: 'true'
+          VITE_API_URL: ${{ vars.VITE_API_URL }}
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:

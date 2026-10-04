@@ -1,7 +1,7 @@
 import { Eye, Heart, ShoppingBag, X } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { useStore } from '../context/StoreContext.jsx'
+import { useStore } from '../context/useStore.js'
 import { formatPrice } from '../data/products.js'
 
 export function ProductCard({ product, rating = product.rating ?? 0, reviewCount = product.reviewCount ?? product.reviews?.length ?? 0 }) {

@@ -6,7 +6,7 @@ import { ProductReviews } from '../components/ProductReviews.jsx'
 import { CompleteTheLook } from '../components/CompleteTheLook.jsx'
 import { RecommendationShelf } from '../components/RecommendationShelf.jsx'
 import { mapRecommendationProducts } from '../components/recommendationProducts.js'
-import { useStore } from '../context/StoreContext.jsx'
+import { useStore } from '../context/useStore.js'
 import { apparelSizeGuide, catalogCategories, colorOptions, collections, discountCollections, fabricOptions, fitOptions, formatPrice, occasionOptions, priceBands, products, seasonOptions, shoeSizeGuide, waistSizeGuide } from '../data/products.js'
 import { apiAssetUrl, apiRequest } from '../lib/authApi.js'
 

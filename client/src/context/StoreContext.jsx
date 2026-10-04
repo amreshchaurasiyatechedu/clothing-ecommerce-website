@@ -1,7 +1,6 @@
-import { createContext, useCallback, useContext, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { apiRequest, logout as endSession, restoreSession } from '../lib/authApi.js'
-
-const StoreContext = createContext(null)
+import { StoreContext } from './StoreContext.js'
 
 function readSaved(key, fallback) {
   try {
@@ -214,10 +213,4 @@ export function StoreProvider({ children }) {
       {children}
     </StoreContext.Provider>
   )
-}
-
-export function useStore() {
-  const context = useContext(StoreContext)
-  if (!context) throw new Error('useStore must be used within StoreProvider')
-  return context
 }

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ArrowLeft, Check, PackageCheck } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
-import { useStore } from '../context/StoreContext.jsx'
+import { useStore } from '../context/useStore.js'
 import { apiAssetUrl, apiRequest } from '../lib/authApi.js'
 import { formatPrice } from '../data/products.js'
 

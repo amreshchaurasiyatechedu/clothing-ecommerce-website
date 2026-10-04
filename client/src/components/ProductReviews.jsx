@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Check, Star, Trash2 } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { useStore } from '../context/StoreContext.jsx'
+import { useStore } from '../context/useStore.js'
 import { apiRequest } from '../lib/authApi.js'
 
 const formatReviewDate = (value) => value

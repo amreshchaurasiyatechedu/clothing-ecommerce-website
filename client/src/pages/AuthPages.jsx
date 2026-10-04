@@ -1,7 +1,7 @@
 import { ArrowRight, Mail, Smartphone } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { useStore } from '../context/StoreContext.jsx'
+import { useStore } from '../context/useStore.js'
 import { products } from '../data/products.js'
 import { login, register, requestOtp, requestPasswordReset, resetPassword, verifyLoginOtp } from '../lib/authApi.js'
 

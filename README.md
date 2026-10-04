@@ -226,7 +226,7 @@ The `Deploy storefront to GitHub Pages` workflow builds the customer storefront 
 
 `https://amreshchaurasiyatechedu.github.io/Men-s-Clothing-E-Commerce-Website/`
 
-GitHub Pages serves the static storefront only. Account login, OTP, saved carts, checkout, order tracking, and admin operations need the Express API and MongoDB to be deployed separately. Configure the production API URL as the frontend's `VITE_API_URL`, and allow the Pages origin in the API's `CLIENT_ORIGINS`.
+GitHub Pages serves the static storefront only. Account login, OTP, saved carts, checkout, order tracking, and admin operations need the Express API and MongoDB to be deployed separately. Before deploying, add a repository Actions variable named `VITE_API_URL` under **Settings → Secrets and variables → Actions → Variables**. Set it to the public HTTPS API base URL ending in `/api/v1` (for example, `https://your-api-service.onrender.com/api/v1`). The Pages workflow stops with an explicit error if this variable is missing instead of publishing a site configured to call localhost. Also allow the Pages origin in the API's `CLIENT_ORIGINS`.
 
 ### Provider Setup and Smoke Test
 

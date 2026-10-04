@@ -3,7 +3,7 @@ import { ArrowRight, Check, CreditCard, Heart, KeyRound, LogOut, MapPin, Package
 import { Link } from 'react-router-dom'
 import { ProductCard } from '../components/ProductCard.jsx'
 import { mapRecommendationProducts } from '../components/recommendationProducts.js'
-import { useStore } from '../context/StoreContext.jsx'
+import { useStore } from '../context/useStore.js'
 import { apiRequest } from '../lib/authApi.js'
 import { formatPrice } from '../data/products.js'
 

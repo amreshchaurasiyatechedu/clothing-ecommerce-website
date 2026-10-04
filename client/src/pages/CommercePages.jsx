@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ProductCard } from '../components/ProductCard.jsx'
 import { mapRecommendationProducts } from '../components/recommendationProducts.js'
-import { useStore } from '../context/StoreContext.jsx'
+import { useStore } from '../context/useStore.js'
 import { apiAssetUrl, apiRequest } from '../lib/authApi.js'
 import { formatPrice, products } from '../data/products.js'
 

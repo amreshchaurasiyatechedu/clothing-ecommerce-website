@@ -5,7 +5,7 @@ import { CompleteTheLook } from '../components/CompleteTheLook.jsx'
 import { ProductCard } from '../components/ProductCard.jsx'
 import { RecommendationShelf } from '../components/RecommendationShelf.jsx'
 import { mapRecommendationProducts } from '../components/recommendationProducts.js'
-import { useStore } from '../context/StoreContext.jsx'
+import { useStore } from '../context/useStore.js'
 import { collections, comboOffers, discountCollections, formatPrice, products, publicAssetPath } from '../data/products.js'
 import { apiAssetUrl, apiRequest } from '../lib/authApi.js'
 
