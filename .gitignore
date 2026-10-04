@@ -1,0 +1,25 @@
+# Dependencies
+**/node_modules/
+
+# Build and test output
+**/dist/
+**/dist-ssr/
+**/coverage/
+**/.vite/
+
+# Local environment files; keep example templates
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+
+# Uploaded product assets and local runtime files
+server/uploads/
+*.log
+npm-debug.log*
+
+# Operating system files
+.DS_Store
+Thumbs.db

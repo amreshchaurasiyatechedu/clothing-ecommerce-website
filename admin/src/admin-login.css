@@ -1,0 +1,14 @@
+.login-story { isolation: isolate; }
+.login-story-slideshow { position: absolute; z-index: 0; inset: 0; overflow: hidden; pointer-events: none; }
+.login-story-slide { position: absolute; inset: 0; background-image: var(--slide-image); background-position: center; background-size: cover; opacity: 0; transform: scale(1.035); animation: admin-login-slideshow 40s infinite both; animation-delay: var(--slide-delay); will-change: opacity, transform; }
+.login-story-overlay { position: absolute; z-index: 1; inset: 0; background: linear-gradient(110deg, rgba(17, 39, 31, .7), rgba(17, 39, 31, .48) 65%, rgba(17, 39, 31, .57)); }
+.login-story::after { z-index: 1; }
+.login-brand, .login-story-copy, .login-story-foot { position: relative; z-index: 2; }
+@keyframes admin-login-slideshow { 0% { opacity: 0; transform: scale(1.035); } 6.25% { opacity: 1; transform: scale(1.02); } 21.25% { opacity: 1; transform: scale(1); } 27.5% { opacity: 0; transform: scale(1.01); } 100% { opacity: 0; transform: scale(1.035); } }
+@media (prefers-reduced-motion: reduce) {
+  .login-story-slide { animation-name: admin-login-slideshow-reduced; transform: none; will-change: opacity; }
+  @keyframes admin-login-slideshow-reduced { 0% { opacity: 0; } 6.25% { opacity: 1; } 21.25% { opacity: 1; } 27.5% { opacity: 0; } 100% { opacity: 0; } }
+}
+@media (max-width: 640px) {
+  .login-story-slide { background-position: 50% 34%; }
+}
