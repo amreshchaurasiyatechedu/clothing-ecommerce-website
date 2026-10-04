@@ -1,4 +1,5 @@
-const image = (slot) => `/clothing-images/clothing-${String(slot).padStart(3, '0')}.jpg`
+export const publicAssetPath = (path) => `${import.meta.env.BASE_URL}${String(path).replace(/^\/+/, '')}`
+const image = (slot) => publicAssetPath(`/clothing-images/clothing-${String(slot).padStart(3, '0')}.jpg`)
 const categoryPhotoSlots = {
   Shirts: [14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 1, 3, 54, 56, 57, 58, 59, 60, 61, 65, 70, 74, 80, 81, 83, 84, 85, 86, 89, 90, 91],
   'T-Shirts': [25, 26, 27, 28, 29, 30, 32, 36, 38, 66, 72, 76],
@@ -2491,8 +2492,8 @@ export const products = [...catalogEntries, ...mensZipBundle].map((product, inde
   const alternatePhotoSlot = photoSlots[(photoIndex + 1) % photoSlots.length]
   const fallbackImage = image(photoSlot)
   const fallbackAlternate = image(alternatePhotoSlot)
-  const customImage = product.image?.startsWith('/clothing-images/') ? product.image : fallbackImage
-  const customAlternate = product.alternate?.startsWith('/clothing-images/') ? product.alternate : fallbackAlternate
+  const customImage = product.image?.startsWith('/clothing-images/') ? publicAssetPath(product.image) : fallbackImage
+  const customAlternate = product.alternate?.startsWith('/clothing-images/') ? publicAssetPath(product.alternate) : fallbackAlternate
   const isWaistSized = ['Jeans', 'Trousers & Pants'].includes(product.category)
   const sizes = product.category === 'Shoes' ? ['6', '7', '8', '9', '10', '11', '12'] : product.category === 'Accessories' ? ['One size'] : isWaistSized ? waistSizes : apparelSizes
   const discountPercent = productDiscounts[product.id] ?? (product.compareAt > product.price ? Math.round((1 - product.price / product.compareAt) * 100) : 0)

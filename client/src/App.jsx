@@ -23,7 +23,7 @@ function NotFoundPage() {
 function App() {
   return (
     <StoreProvider>
-      <BrowserRouter>
+      <BrowserRouter basename={import.meta.env.BASE_URL}>
         <Routes>
           <Route element={<SiteLayout />}>
             <Route index element={<HomePage />} />

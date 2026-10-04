@@ -220,6 +220,14 @@ Create two Vercel projects from the same repository:
 
 Vercel detects Vite and builds `dist`. The `vercel.json` files rewrite client-side routes to `index.html`. After deployment, add both exact Vercel production origins (and any custom domains) to Render's `CLIENT_ORIGINS`, then redeploy the API. Vercel only needs the public API URL—never provider secrets.
 
+### GitHub Pages Storefront Preview
+
+The `Deploy storefront to GitHub Pages` workflow builds the customer storefront from `client/` and publishes it whenever a commit is pushed to `main`. In the repository, open **Settings → Pages** and set the build source to **GitHub Actions**. After the workflow succeeds, the storefront is available at:
+
+`https://amreshchaurasiyatechedu.github.io/Men-s-Clothing-E-Commerce-Website/`
+
+GitHub Pages serves the static storefront only. Account login, OTP, saved carts, checkout, order tracking, and admin operations need the Express API and MongoDB to be deployed separately. Configure the production API URL as the frontend's `VITE_API_URL`, and allow the Pages origin in the API's `CLIENT_ORIGINS`.
+
 ### Provider Setup and Smoke Test
 
 - **Razorpay:** test keys first; move to live keys only after callback signature verification and checkout tests pass. No webhook endpoint is currently implemented.

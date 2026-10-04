@@ -6,7 +6,7 @@ import { ProductCard } from '../components/ProductCard.jsx'
 import { RecommendationShelf } from '../components/RecommendationShelf.jsx'
 import { mapRecommendationProducts } from '../components/recommendationProducts.js'
 import { useStore } from '../context/StoreContext.jsx'
-import { collections, comboOffers, discountCollections, formatPrice, products } from '../data/products.js'
+import { collections, comboOffers, discountCollections, formatPrice, products, publicAssetPath } from '../data/products.js'
 import { apiAssetUrl, apiRequest } from '../lib/authApi.js'
 
 const featuredProducts = products.slice(0, 4)
@@ -24,17 +24,17 @@ const reviews = [
 ]
 
 const categoryTiles = [
-  { label: 'Shirts & everyday layers', detail: 'Made for warm days', category: 'Shirts', image: '/clothing-images/clothing-014.jpg' },
-  { label: 'Indian wear', detail: 'Weddings, festivals, family days', category: 'Indian Wear', image: '/clothing-images/clothing-078.jpg' },
-  { label: 'Trousers & pants', detail: 'Comfort from commute to evening', category: 'Trousers & Pants', image: '/clothing-images/clothing-047.jpg' },
+  { label: 'Shirts & everyday layers', detail: 'Made for warm days', category: 'Shirts', image: publicAssetPath('/clothing-images/clothing-014.jpg') },
+  { label: 'Indian wear', detail: 'Weddings, festivals, family days', category: 'Indian Wear', image: publicAssetPath('/clothing-images/clothing-078.jpg') },
+  { label: 'Trousers & pants', detail: 'Comfort from commute to evening', category: 'Trousers & Pants', image: publicAssetPath('/clothing-images/clothing-047.jpg') },
 ]
 const campaignImageFallbacks = {
-  diwali: '/clothing-images/clothing-078.jpg', eid: '/clothing-images/clothing-088.jpg',
-  holi: '/clothing-images/clothing-066.jpg', navratri: '/clothing-images/clothing-087.jpg',
-  'independence-day': '/clothing-images/clothing-014.jpg', 'republic-day': '/clothing-images/clothing-080.jpg',
-  'wedding-season': '/clothing-images/clothing-078.jpg', 'summer-sale': '/clothing-images/clothing-084.jpg',
-  'monsoon-collection': '/clothing-images/clothing-055.jpg', 'winter-collection': '/clothing-images/clothing-062.jpg',
-  'end-of-season-sale': '/clothing-images/clothing-049.jpg', 'new-year-sale': '/clothing-images/clothing-076.jpg',
+  diwali: publicAssetPath('/clothing-images/clothing-078.jpg'), eid: publicAssetPath('/clothing-images/clothing-088.jpg'),
+  holi: publicAssetPath('/clothing-images/clothing-066.jpg'), navratri: publicAssetPath('/clothing-images/clothing-087.jpg'),
+  'independence-day': publicAssetPath('/clothing-images/clothing-014.jpg'), 'republic-day': publicAssetPath('/clothing-images/clothing-080.jpg'),
+  'wedding-season': publicAssetPath('/clothing-images/clothing-078.jpg'), 'summer-sale': publicAssetPath('/clothing-images/clothing-084.jpg'),
+  'monsoon-collection': publicAssetPath('/clothing-images/clothing-055.jpg'), 'winter-collection': publicAssetPath('/clothing-images/clothing-062.jpg'),
+  'end-of-season-sale': publicAssetPath('/clothing-images/clothing-049.jpg'), 'new-year-sale': publicAssetPath('/clothing-images/clothing-076.jpg'),
 }
 
 export function HomePage() {
@@ -75,7 +75,7 @@ export function HomePage() {
     <>
       <section className="home-hero">
         <div className="hero-copy"><span className="eyebrow"><span className="eyebrow-mark" /> Built for Indian seasons</span><h1>Good clothes.<br /><em>Better days.</em></h1><p>Breathable everyday staples, occasion-ready Indian wear, and layers for changing weather.</p><Link to="/shop" className="button button-dark">Shop the collection <ArrowRight size={17} /></Link><span className="hero-scroll"><ArrowDown size={14} /> Everyday to occasion wear</span><span className="hero-index">01 — 04</span></div>
-        <div className="hero-image" role="img" aria-label="Men's clothing from the Common Form collection"><img src="/clothing-images/clothing-091.jpg" alt="Blue printed shirt from the collection" fetchPriority="high" /><div className="hero-caption"><span>01 / THE EVERYDAY UNIFORM</span><span>Made to move with you</span></div><div className="hero-stamp">WORN<br />WELL<span>®</span></div></div>
+        <div className="hero-image" role="img" aria-label="Men's clothing from the Common Form collection"><img src={publicAssetPath('/clothing-images/clothing-091.jpg')} alt="Blue printed shirt from the collection" fetchPriority="high" /><div className="hero-caption"><span>01 / THE EVERYDAY UNIFORM</span><span>Made to move with you</span></div><div className="hero-stamp">WORN<br />WELL<span>®</span></div></div>
       </section>
       <section className="ticker" aria-label="Our approach"><div>LESS, BUT BETTER <span>✳</span> MADE FOR THE LONG RUN <span>✳</span> KEEP GOOD COMPANY <span>✳</span> LESS, BUT BETTER <span>✳</span></div></section>
       <section className="trending-styles-section" aria-labelledby="trending-styles-title">
