@@ -1,11 +1,17 @@
 import AuthSession from '../models/AuthSession.js'
 import User from '../models/User.js'
 import { AuthError } from '../auth/AuthError.js'
-import { normalizeChannel, normalizeIdentifier, validatePassword } from '../auth/authValidation.js'
+import {
+  normalizeChannel,
+  normalizeIdentifier,
+  validateLoginPassword,
+  validatePassword,
+  validateRegistrationDetails,
+} from '../auth/authValidation.js'
 import { asyncHandler } from '../utils/asyncHandler.js'
 import { createOtpChallenge, verifyAndConsumeOtp } from '../services/otpService.js'
 import { isLocalOtpConsoleEnabled, isOtpDeliveryConfigured } from '../services/otpDelivery.js'
-import { sendPasswordResetEmail, sendRegistrationEmail } from '../services/orderNotification.js'
+import { sendPasswordResetEmail } from '../services/orderNotification.js'
 import {
   clearRefreshCookie,
   hashRefreshToken,
@@ -14,7 +20,7 @@ import {
   REFRESH_TOKEN_TTL_MS,
 } from '../services/tokenService.js'
 
-const OTP_PURPOSES = new Set(['register', 'login', 'reset-password'])
+const OTP_PURPOSES = new Set(['login', 'reset-password'])
 
 function normalizeCredentials(channel, identifier) {
   const normalizedChannel = normalizeChannel(channel)
@@ -32,75 +38,57 @@ async function findUser(channel, identifier) {
 }
 
 async function tryCreateAccountOtp(user, channel, identifier, purpose) {
-  if (!user?.[`${channel}Verified`]) return
-  try {
-    await createOtpChallenge({ channel, identifier, purpose })
-  } catch (error) {
-    if (error.statusCode !== 503) throw error
-    console.error('OTP delivery is not configured for an authentication request.')
-  }
+  if (!user) return
+  if (purpose === 'login' && !user[`${channel}Verified`]) return
+  if (channel === 'phone' && !user.phoneVerified) return
+  await createOtpChallenge({ channel, identifier, purpose })
 }
 
 export const requestOtp = asyncHandler(async (request, response) => {
   const { purpose } = request.body ?? {}
-  if (!OTP_PURPOSES.has(purpose)) throw new AuthError('purpose must be register, login, or reset-password.')
+  if (!OTP_PURPOSES.has(purpose)) throw new AuthError('purpose must be login or reset-password.')
   const { channel, identifier } = normalizeCredentials(request.body.channel, request.body.identifier)
   if (!isOtpDeliveryConfigured(channel)) {
     const message = channel === 'email' ? 'Email verification is unavailable right now. Contact support or try again later.' : 'Phone verification is unavailable right now. Contact support or try again later.'
     throw new AuthError(message, 503)
   }
 
-  if (purpose !== 'register') {
-    const user = await findUser(channel, identifier)
-    await tryCreateAccountOtp(user, channel, identifier, purpose)
-  } else {
-    const existingUser = await findUser(channel, identifier)
-    if (!existingUser) await createOtpChallenge({ channel, identifier, purpose })
-  }
+  const user = await findUser(channel, identifier)
+  await tryCreateAccountOtp(user, channel, identifier, purpose)
 
   const message = isLocalOtpConsoleEnabled()
-    ? 'If eligible, the development verification code is shown in the API server terminal.'
+    ? 'Development mode: check the backend terminal for your verification code.'
     : 'If the details are eligible, a verification code has been sent.'
   response.status(202).json({ message })
 })
 
 export const register = asyncHandler(async (request, response) => {
-  const { name, email, phone, password, emailOtp, phoneOtp } = request.body ?? {}
-  if (typeof name !== 'string' || name.trim().length < 2 || name.trim().length > 120) {
-    throw new AuthError('Name must be between 2 and 120 characters.')
-  }
-  const normalizedEmail = normalizeIdentifier('email', email)
-  const normalizedPhone = normalizeIdentifier('phone', phone)
-  const normalizedPassword = validatePassword(password)
-
-  const existingUser = await User.findOne({ $or: [{ email: normalizedEmail }, { phone: normalizedPhone }] }).select('_id')
-  if (existingUser) throw new AuthError('An account already exists with that email or phone.', 409)
-
-  await verifyAndConsumeOtp({ channel: 'email', identifier: normalizedEmail, purpose: 'register', code: emailOtp })
-  await verifyAndConsumeOtp({ channel: 'phone', identifier: normalizedPhone, purpose: 'register', code: phoneOtp })
+  const details = validateRegistrationDetails(request.body ?? {})
+  const existingUser = await User.findOne({ email: details.email }).select('_id')
+  if (existingUser) throw new AuthError('An account already exists with those details. Please sign in or use different details.', 409)
 
   const user = await User.create({
-    name: name.trim(),
-    email: normalizedEmail,
-    phone: normalizedPhone,
-    password: normalizedPassword,
-    emailVerified: true,
-    phoneVerified: true,
+    ...details,
+    role: 'user',
+    emailVerified: false,
   })
   const session = await issueTokens(user, response)
-  await sendRegistrationEmail(user.email, user)
   response.status(201).json(session)
 })
 
-export const login = asyncHandler(async (request, response) => {
+async function signIn(request, response, requiredRole) {
   const { channel, identifier } = getLoginIdentity(request.body?.identifier)
-  const password = validatePassword(request.body?.password)
+  const password = validateLoginPassword(request.body?.password)
   const user = await User.findOne({ [channel]: identifier }).select('+password +tokenVersion')
   const matches = user ? await user.comparePassword(password) : false
-  if (!matches) throw new AuthError('Invalid email, phone, or password.', 401)
+  if (!matches || user.role !== requiredRole) throw new AuthError('Invalid email or password.', 401)
 
   response.json(await issueTokens(user, response))
-})
+}
+
+export const login = asyncHandler(async (request, response) => signIn(request, response, 'user'))
+
+export const adminLogin = asyncHandler(async (request, response) => signIn(request, response, 'admin'))
 
 export const verifyLoginOtp = asyncHandler(async (request, response) => {
   const { channel, identifier } = normalizeCredentials(request.body?.channel, request.body?.identifier)
@@ -113,9 +101,16 @@ export const verifyLoginOtp = asyncHandler(async (request, response) => {
 
 export const forgotPassword = asyncHandler(async (request, response) => {
   const { channel, identifier } = normalizeCredentials(request.body?.channel, request.body?.identifier)
+  if (!isOtpDeliveryConfigured(channel)) {
+    const message = channel === 'email' ? 'Email password recovery is unavailable because email delivery is not configured.' : 'Phone password recovery is unavailable because phone delivery is not configured.'
+    throw new AuthError(message, 503)
+  }
   const user = await findUser(channel, identifier)
   await tryCreateAccountOtp(user, channel, identifier, 'reset-password')
-  response.status(202).json({ message: 'If an account matches those details, a reset code has been sent.' })
+  const message = isLocalOtpConsoleEnabled()
+    ? 'If an account matches those details, check the backend terminal for a development reset code.'
+    : 'If an account matches those details, a reset code has been sent.'
+  response.status(202).json({ message })
 })
 
 export const resetPassword = asyncHandler(async (request, response) => {
@@ -126,6 +121,7 @@ export const resetPassword = asyncHandler(async (request, response) => {
   const user = await findUser(channel, identifier)
   if (!user) throw new AuthError('Invalid or expired verification code.', 401)
   user.password = password
+  if (channel === 'email') user.emailVerified = true
   user.tokenVersion += 1
   await user.save()
   await AuthSession.updateMany({ user: user._id, revokedAt: null }, { $set: { revokedAt: new Date() } })
@@ -137,7 +133,6 @@ export const resetPassword = asyncHandler(async (request, response) => {
 export const refreshSession = asyncHandler(async (request, response) => {
   const refreshToken = request.cookies?.[REFRESH_COOKIE]
   if (!refreshToken) {
-    clearRefreshCookie(response)
     throw new AuthError('Refresh session is not valid.', 401)
   }
 

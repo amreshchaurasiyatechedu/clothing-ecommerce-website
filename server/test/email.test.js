@@ -9,6 +9,7 @@ import {
   buildPaymentConfirmationEmail,
   buildRegistrationEmail,
   buildShippingUpdateEmail,
+  formatOrderDate,
 } from '../src/services/emailTemplates.js'
 
 const order = {
@@ -49,10 +50,16 @@ test('order and payment lifecycle emails include order, item, total, and trackin
   assert.match(confirmation.text, /CF-ORDER-2001/)
   assert.match(confirmation.text, /Relaxed Oxford Shirt \(size M, Navy\), quantity 1/)
   assert.match(confirmation.text, /₹2,500\.00/)
-  assert.match(codConfirmation.text, /due on delivery/i)
+  assert.match(confirmation.text, /Payment method: Razorpay/)
+  assert.match(codConfirmation.text, /Payment method: Cash on delivery \(COD\)/i)
+  assert.match(codConfirmation.text, /Payment status: Paid/)
   assert.match(payment.text, /pay-123/)
   assert.match(shipping.text, /TRK-456/)
   assert.match(shipping.html, /https:\/\/carrier\.example\/track\/TRK-456/)
   assert.match(delivery.text, /has been delivered/)
   assert.match(cancellation.text, /was cancelled/)
+})
+
+test('customer-facing order dates use India Standard Time', () => {
+  assert.equal(formatOrderDate('2026-01-01T18:31:00.000Z'), '2 January 2026')
 })

@@ -27,14 +27,19 @@ const progressIndexByStatus = {
 }
 
 function formatDate(value) {
-  return new Date(value).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })
+  if (!value) return 'Not available'
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return 'Not available'
+  return new Intl.DateTimeFormat('en-IN', {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+    timeZone: 'Asia/Kolkata',
+  }).format(date)
 }
 
 function getExpectedDelivery(order) {
-  if (order.estimatedDeliveryAt) return formatDate(order.estimatedDeliveryAt)
-  const fallbackDate = new Date(order.createdAt)
-  fallbackDate.setDate(fallbackDate.getDate() + 5)
-  return formatDate(fallbackDate)
+  return formatDate(order.estimatedDeliveryAt)
 }
 
 export function OrderTrackingPage() {
@@ -76,7 +81,10 @@ export function OrderTrackingPage() {
       </div>
       <div className="tracking-meta">
         <div><span>Order ID</span><strong>{orderId}</strong></div>
-        <div><span>Expected delivery</span><strong>{getExpectedDelivery(order)}</strong></div>
+        <div><span>Order date</span><strong>{formatDate(order.createdAt)}</strong></div>
+        <div><span>Estimated delivery</span><strong>{getExpectedDelivery(order)}</strong><small>Estimate only; delivery timing may vary.</small></div>
+        <div><span>Quantity</span><strong>{order.items.reduce((total, item) => total + item.quantity, 0)}</strong></div>
+        <div><span>Payment method</span><strong>{humanizeStatus(order.paymentMethod)}</strong></div>
       </div>
       {isTerminal
         ? <p className="order-terminal-status">This order is {humanizeStatus(order.status).toLowerCase()}.</p>

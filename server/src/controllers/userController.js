@@ -4,13 +4,15 @@ import Product from '../models/Product.js'
 import User from '../models/User.js'
 import { AuthError } from '../auth/AuthError.js'
 import { normalizeIdentifier, validatePassword } from '../auth/authValidation.js'
+import { createOtpChallenge, verifyAndConsumeOtp } from '../services/otpService.js'
+import { isLocalOtpConsoleEnabled, isOtpDeliveryConfigured } from '../services/otpDelivery.js'
 import { asyncHandler } from '../utils/asyncHandler.js'
 
 const ADDRESS_FIELDS = new Set([
   'label', 'fullName', 'phone', 'houseBuilding', 'street', 'city', 'state', 'pincode', 'country', 'isDefault',
 ])
 const REQUIRED_ADDRESS_FIELDS = ['fullName', 'phone', 'houseBuilding', 'street', 'city', 'state', 'pincode', 'country']
-const PROFILE_FIELDS = new Set(['name', 'profileImage'])
+const PROFILE_FIELDS = new Set(['name', 'profileImage', 'whatsappOptIn'])
 
 function validateObject(body, allowedFields, fieldName) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
@@ -91,9 +93,58 @@ export const updateProfile = asyncHandler(async (request, response) => {
     }
     user.profileImage = request.body.profileImage.trim()
   }
+  if (request.body.whatsappOptIn !== undefined) {
+    if (typeof request.body.whatsappOptIn !== 'boolean') throw new AuthError('whatsappOptIn must be a boolean.')
+    if (request.body.whatsappOptIn && (!user.phone || !user.phoneVerified)) {
+      throw new AuthError('Verify a phone number before opting in to WhatsApp notifications.')
+    }
+    user.whatsappOptIn = request.body.whatsappOptIn
+  }
 
   await user.save()
   response.json({ user: user.toJSON() })
+})
+
+export const requestPhoneVerification = asyncHandler(async (request, response) => {
+  const phone = normalizeIdentifier('phone', request.body?.phone)
+  const user = await User.findById(request.user.id).select('phone phoneVerified')
+  if (!user) throw new AuthError('User not found.', 404)
+  if (user.phone === phone && user.phoneVerified) {
+    response.json({ message: 'This phone number is already verified.' })
+    return
+  }
+
+  const existingUser = await User.findOne({ phone }).select('_id')
+  if (existingUser && !existingUser._id.equals(user._id)) {
+    throw new AuthError('This phone number is already associated with another account.', 409)
+  }
+  if (!isOtpDeliveryConfigured('phone')) {
+    throw new AuthError('Phone verification is unavailable right now. Configure Twilio or try again later.', 503)
+  }
+
+  await createOtpChallenge({ channel: 'phone', identifier: phone, purpose: 'verify-phone' })
+  const message = isLocalOtpConsoleEnabled()
+    ? 'Development mode: check the backend terminal for your verification code.'
+    : 'A verification code has been sent to your phone.'
+  response.status(202).json({ message })
+})
+
+export const verifyProfilePhone = asyncHandler(async (request, response) => {
+  const phone = normalizeIdentifier('phone', request.body?.phone)
+  await verifyAndConsumeOtp({
+    channel: 'phone',
+    identifier: phone,
+    purpose: 'verify-phone',
+    code: request.body?.code,
+  })
+
+  const user = await User.findById(request.user.id)
+  if (!user) throw new AuthError('User not found.', 404)
+  user.phone = phone
+  user.phoneVerified = true
+  user.whatsappOptIn = false
+  await user.save()
+  response.json({ user: user.toJSON(), message: 'Your phone number has been verified.' })
 })
 
 export const changePassword = asyncHandler(async (request, response) => {

@@ -10,7 +10,12 @@
     "dev": "nodemon src/server.js",
     "start": "node src/server.js",
     "test": "node --test",
-    "admin:create": "node src/scripts/createAdmin.js"
+    "admin": "node src/scripts/createAdmin.js",
+    "admin:create": "node src/scripts/createAdmin.js",
+    "products:import": "node src/scripts/importBundledProducts.js",
+    "products:verify": "node src/scripts/importBundledProducts.js --verify",
+    "products:names": "node src/scripts/correctProductNames.js",
+    "products:categories": "node src/scripts/correctProductCategories.js"
   },
   "dependencies": {
     "@sendgrid/mail": "^8.1.6",
@@ -22,7 +27,9 @@
     "express-rate-limit": "^8.7.0",
     "helmet": "^8.1.0",
     "jsonwebtoken": "^9.0.3",
+    "mongo-sanitize": "^1.1.0",
     "mongoose": "^8.19.1",
+    "multer": "^2.5.0",
     "razorpay": "^2.9.8",
     "twilio": "^6.1.1"
   },

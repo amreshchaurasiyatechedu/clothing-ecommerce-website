@@ -1,7 +1,11 @@
-const API_BASE_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1').replace(/\/$/, '')
+import { resolveApiBaseUrl } from './apiBaseUrl.js'
+
+const API_BASE_URL = resolveApiBaseUrl(import.meta.env.VITE_API_URL, window.location.origin)
+const API_REQUEST_TIMEOUT_MS = 15_000
 
 export function apiAssetUrl(path) {
   if (!path) return ''
+  if (/^https?:\/\//i.test(path)) return path
   const normalizedPath = path.startsWith('/') ? path : `/${path}`
   if (normalizedPath.startsWith('/uploads/products/')) return `${new URL(API_BASE_URL).origin}${normalizedPath}`
   if (normalizedPath.startsWith('/clothing-images/')) return `${import.meta.env.BASE_URL}${normalizedPath.slice(1)}`
@@ -24,23 +28,59 @@ async function send(path, { method = 'GET', body, auth = true } = {}) {
   if (body !== undefined) headers['Content-Type'] = 'application/json'
   if (auth && accessToken) headers.Authorization = `Bearer ${accessToken}`
 
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    method,
-    headers,
-    credentials: 'include',
-    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-  })
-  const payload = response.status === 204 ? null : await response.json().catch(() => null)
-  if (!response.ok) throw new ApiError(payload?.error || 'The request could not be completed.', response.status)
+  const controller = new AbortController()
+  const timeoutId = window.setTimeout(() => controller.abort(), API_REQUEST_TIMEOUT_MS)
+  let response
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      method,
+      headers,
+      credentials: 'include',
+      signal: controller.signal,
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+    })
+  } catch (error) {
+    window.clearTimeout(timeoutId)
+    if (error.name === 'AbortError') {
+      throw new ApiError('The store API did not respond within 15 seconds. Check that the backend and MongoDB are running, then retry.', 504)
+    }
+    throw new ApiError('Could not reach the store API. Check VITE_API_URL, that the backend is running, and that the frontend origin is allowed by API CORS.', 0)
+  }
+  try {
+    let payload = null
+    if (response.status !== 204) {
+      try {
+        payload = await response.json()
+      } catch {
+        if (controller.signal.aborted) {
+          throw new ApiError('The store API did not respond within 15 seconds. Check that the backend and MongoDB are running, then retry.', 504)
+        }
+        if (response.ok) throw new ApiError('The store API returned an invalid response. Please retry.', 502)
+      }
+    }
+    if (!response.ok) throw new ApiError(payload?.error || 'The request could not be completed.', response.status)
+    return payload
+  } finally {
+    window.clearTimeout(timeoutId)
+  }
+}
+
+function setAccessToken(payload) {
+  if (typeof payload?.accessToken !== 'string' || !payload.accessToken || typeof payload.user?.id !== 'string') {
+    accessToken = null
+    throw new ApiError('The API returned an invalid sign-in session.', 502)
+  }
+  accessToken = payload.accessToken
   return payload
 }
 
 async function refreshAccessToken() {
   if (!refreshInFlight) {
     refreshInFlight = send('/auth/refresh', { method: 'POST', auth: false })
-      .then((payload) => {
-        accessToken = payload.accessToken
-        return payload
+      .then(setAccessToken)
+      .catch((error) => {
+        if (error.status === 401) accessToken = null
+        throw error
       })
       .finally(() => { refreshInFlight = null })
   }
@@ -60,32 +100,34 @@ export async function apiRequest(path, options = {}) {
 export async function restoreSession() {
   try {
     return await refreshAccessToken()
-  } catch {
-    accessToken = null
-    return null
+  } catch (error) {
+    if (error.status === 401) return null
+    throw error
   }
 }
 
 export async function login(credentials) {
-  const payload = await send('/auth/login', { method: 'POST', body: credentials, auth: false })
-  accessToken = payload.accessToken
-  return payload
+  return setAccessToken(await send('/auth/login', { method: 'POST', body: credentials, auth: false }))
 }
 
 export async function register(details) {
-  const payload = await send('/auth/register', { method: 'POST', body: details, auth: false })
-  accessToken = payload.accessToken
-  return payload
+  return setAccessToken(await send('/auth/register', { method: 'POST', body: details, auth: false }))
 }
 
 export function requestOtp(details) {
   return send('/auth/otp/request', { method: 'POST', body: details, auth: false })
 }
 
+export function requestPhoneVerification(phone) {
+  return apiRequest('/users/me/phone/request', { method: 'POST', body: { phone } })
+}
+
+export function verifyProfilePhone(phone, code) {
+  return apiRequest('/users/me/phone/verify', { method: 'POST', body: { phone, code } })
+}
+
 export async function verifyLoginOtp(details) {
-  const payload = await send('/auth/otp/verify', { method: 'POST', body: details, auth: false })
-  accessToken = payload.accessToken
-  return payload
+  return setAccessToken(await send('/auth/otp/verify', { method: 'POST', body: details, auth: false }))
 }
 
 export function requestPasswordReset(details) {

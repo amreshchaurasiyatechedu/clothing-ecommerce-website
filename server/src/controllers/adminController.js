@@ -4,6 +4,8 @@ import Coupon from '../models/Coupon.js'
 import Order from '../models/Order.js'
 import Product from '../models/Product.js'
 import User from '../models/User.js'
+import OrderNotification from '../models/OrderNotification.js'
+import { getProductStock } from '../cart/cartLogic.js'
 import { asyncHandler } from '../utils/asyncHandler.js'
 
 const couponFields = new Set(['code', 'discountType', 'discountValue', 'minimumOrder', 'startsAt', 'expiresAt', 'usageLimit', 'active'])
@@ -117,7 +119,7 @@ export function validateAdminReviewUpdate(body) {
 export const getAdminOverview = asyncHandler(async (_request, response) => {
   const settings = await AdminSettings.findOne({ key: 'store' })
   const lowStockThreshold = settings?.lowStockThreshold ?? 5
-  const [totalProducts, totalOrders, totalCustomers, revenue, pendingOrders, deliveredOrders, lowStockProducts] = await Promise.all([
+  const [totalProducts, totalOrders, totalCustomers, revenue, pendingOrders, deliveredOrders, lowStockCandidates] = await Promise.all([
     Product.countDocuments(),
     Order.countDocuments(),
     User.countDocuments({ role: 'user' }),
@@ -127,8 +129,12 @@ export const getAdminOverview = asyncHandler(async (_request, response) => {
     ]),
     Order.countDocuments({ status: { $in: ['pending', 'pending_payment', 'confirmed'] } }),
     Order.countDocuments({ status: 'delivered' }),
-    Product.countDocuments({ stock: { $lte: lowStockThreshold } }),
+    Product.find({ stock: { $lte: lowStockThreshold } }).select('stock sizes colors variantInventory').lean(),
   ])
+  const lowStockProducts = lowStockCandidates.filter((product) => {
+    const stock = getProductStock(product)
+    return stock !== null && stock <= lowStockThreshold
+  }).length
   response.json({ data: {
     totalProducts,
     totalOrders,
@@ -169,9 +175,30 @@ export const getAdminAnalytics = asyncHandler(async (request, response) => {
 
 export const getAdminOrders = asyncHandler(async (_request, response) => {
   const orders = await Order.find().populate('user', 'name email phone').sort({ createdAt: -1 })
+  const notifications = orders.length
+    ? await OrderNotification.find({ order: { $in: orders.map((order) => order._id) } })
+      .select('order event channel status attempts sentAt')
+      .sort({ createdAt: -1 })
+      .lean()
+    : []
+  const notificationsByOrder = new Map()
+  for (const notification of notifications) {
+    const key = String(notification.order)
+    const items = notificationsByOrder.get(key) ?? []
+    items.push({
+      event: notification.event,
+      channel: notification.channel,
+      status: notification.status,
+      attempts: notification.attempts,
+      sentAt: notification.sentAt,
+      ...(notification.status === 'failed' ? { failureReason: notification.lastError } : {}),
+    })
+    notificationsByOrder.set(key, items)
+  }
   response.json({ data: orders.map((order) => ({
     ...order.toJSON(),
     customer: order.user ? { name: order.user.name, email: order.user.email, phone: order.user.phone } : null,
+    notifications: notificationsByOrder.get(String(order._id)) ?? [],
   })) })
 })
 

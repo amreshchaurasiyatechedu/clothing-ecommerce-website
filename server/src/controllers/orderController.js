@@ -1,7 +1,7 @@
 import mongoose from 'mongoose'
 import Order from '../models/Order.js'
 import Product from '../models/Product.js'
-import { sendOrderUpdateNotification, sendTwilioOrderNotification } from '../services/orderNotification.js'
+import { enqueueOrderNotifications } from '../services/orderNotificationQueue.js'
 import { asyncHandler } from '../utils/asyncHandler.js'
 
 const orderStatuses = new Set([
@@ -102,7 +102,9 @@ async function cancelOrderAndRestoreInventory(orderNumber, updates) {
   let cancelledOrder
   try {
     await session.withTransaction(async () => {
-      const order = await Order.findOne({ orderNumber }).populate('user', 'name email phone').session(session)
+      const order = await Order.findOne({ orderNumber })
+        .populate('user', 'name email phone phoneVerified whatsappOptIn')
+        .session(session)
       if (!order) throw new OrderManagementError('Order not found.', 404)
       validateOrderCancellation(order.status)
       if (updates.paymentStatus !== undefined) validatePaymentStatusTransition(order.paymentStatus, updates.paymentStatus)
@@ -132,10 +134,12 @@ async function cancelOrderAndRestoreInventory(orderNumber, updates) {
         if (updates[field] !== undefined) order[field] = updates[field]
       }
       await order.save({ session })
-      cancelledOrder = {
-        order,
-        changes: { orderStatus: originalStatus !== order.status, paymentStatus: originalPaymentStatus !== order.paymentStatus },
+      const changes = {
+        orderStatus: originalStatus !== order.status,
+        paymentStatus: originalPaymentStatus !== order.paymentStatus,
       }
+      await enqueueOrderNotifications({ order, user: order.user, events: getOrderNotificationEvents(order, changes), session })
+      cancelledOrder = order
     })
   } finally {
     await session.endSession()
@@ -146,66 +150,71 @@ async function cancelOrderAndRestoreInventory(orderNumber, updates) {
 export const updateOrderStatus = asyncHandler(async (request, response) => {
   const updates = validateOrderStatusRequest(request.body)
   if (updates.orderStatus === 'cancelled' || updates.paymentStatus === 'failed') {
-    const { order, changes } = await cancelOrderAndRestoreInventory(request.params.orderNumber, updates)
-    await notifyOrderUpdate(order, changes)
+    const order = await cancelOrderAndRestoreInventory(request.params.orderNumber, updates)
     return response.json({ order: order.toJSON() })
   }
 
-  const order = await Order.findOne({ orderNumber: request.params.orderNumber }).populate('user', 'name email phone')
-  if (!order) throw new OrderManagementError('Order not found.', 404)
-  if (updates.orderStatus !== undefined) validateOrderStatusTransition(order.status, updates.orderStatus, updates.paymentStatus)
-  if (updates.paymentStatus !== undefined) validatePaymentStatusTransition(order.paymentStatus, updates.paymentStatus)
-  if (updates.orderStatus === 'refunded' && updates.paymentStatus !== 'refunded' && order.paymentStatus !== 'refunded') {
-    throw new OrderManagementError('Mark the payment refunded before marking the order refunded.')
-  }
-  if (updates.paymentStatus === 'paid' && order.paymentMethod === 'cod' && order.status !== 'delivered') {
-    throw new OrderManagementError('Cash-on-delivery orders can only be marked paid after delivery.')
-  }
-  if (updates.paymentStatus === 'refunded' && !['cancelled', 'returned', 'refunded'].includes(order.status)) {
-    throw new OrderManagementError('Cancel or return the order before marking its payment refunded.')
-  }
+  const session = await mongoose.startSession()
+  let order
+  try {
+    await session.withTransaction(async () => {
+      order = await Order.findOne({ orderNumber: request.params.orderNumber })
+        .populate('user', 'name email phone phoneVerified whatsappOptIn')
+        .session(session)
+      if (!order) throw new OrderManagementError('Order not found.', 404)
+      if (updates.orderStatus !== undefined) validateOrderStatusTransition(order.status, updates.orderStatus, updates.paymentStatus)
+      if (updates.paymentStatus !== undefined) validatePaymentStatusTransition(order.paymentStatus, updates.paymentStatus)
+      if (updates.orderStatus === 'refunded' && updates.paymentStatus !== 'refunded' && order.paymentStatus !== 'refunded') {
+        throw new OrderManagementError('Mark the payment refunded before marking the order refunded.')
+      }
+      if (updates.paymentStatus === 'paid' && order.paymentMethod === 'cod' && order.status !== 'delivered') {
+        throw new OrderManagementError('Cash-on-delivery orders can only be marked paid after delivery.')
+      }
+      if (updates.paymentStatus === 'refunded' && !['cancelled', 'returned', 'refunded'].includes(order.status)) {
+        throw new OrderManagementError('Cancel or return the order before marking its payment refunded.')
+      }
 
-  const originalStatus = order.status
-  const originalPaymentStatus = order.paymentStatus
-  const originalShipment = `${order.carrier}|${order.trackingNumber}|${order.trackingUrl}`
+      const originalStatus = order.status
+      const originalPaymentStatus = order.paymentStatus
+      const originalShipment = `${order.carrier}|${order.trackingNumber}|${order.trackingUrl}`
 
-  if (updates.orderStatus !== undefined) {
-    order.status = updates.orderStatus
-    if (updates.orderStatus === 'delivered' && !order.deliveredAt) order.deliveredAt = new Date()
+      if (updates.orderStatus !== undefined) {
+        order.status = updates.orderStatus
+        if (updates.orderStatus === 'delivered' && !order.deliveredAt) order.deliveredAt = new Date()
+      }
+      if (updates.paymentStatus !== undefined) {
+        order.paymentStatus = updates.paymentStatus
+        if (updates.paymentStatus === 'paid' && order.status === 'pending_payment') order.status = 'processing'
+        if (updates.paymentStatus === 'paid') order.paymentExpiresAt = null
+      }
+      for (const field of ['carrier', 'trackingNumber', 'trackingUrl']) {
+        if (updates[field] !== undefined) order[field] = updates[field]
+      }
+      await order.save({ session })
+      const changed = {
+        orderStatus: order.status !== originalStatus,
+        paymentStatus: order.paymentStatus !== originalPaymentStatus,
+        shipment: ['shipped', 'out_for_delivery'].includes(order.status)
+          && originalShipment !== `${order.carrier}|${order.trackingNumber}|${order.trackingUrl}`,
+      }
+      await enqueueOrderNotifications({ order, user: order.user, events: getOrderNotificationEvents(order, changed), session })
+    })
+  } finally {
+    await session.endSession()
   }
-  if (updates.paymentStatus !== undefined) {
-    order.paymentStatus = updates.paymentStatus
-    if (updates.paymentStatus === 'paid' && order.status === 'pending_payment') order.status = 'processing'
-    if (updates.paymentStatus === 'paid') order.paymentExpiresAt = null
-  }
-  for (const field of ['carrier', 'trackingNumber', 'trackingUrl']) {
-    if (updates[field] !== undefined) order[field] = updates[field]
-  }
-  await order.save()
-  const changed = {
-    orderStatus: order.status !== originalStatus,
-    paymentStatus: order.paymentStatus !== originalPaymentStatus,
-    shipment: ['shipped', 'out_for_delivery'].includes(order.status)
-      && originalShipment !== `${order.carrier}|${order.trackingNumber}|${order.trackingUrl}`,
-  }
-  if (changed.orderStatus || changed.paymentStatus) await notifyOrderUpdate(order, changed)
   return response.json({ order: order.toJSON() })
 })
 
-async function notifyOrderUpdate(order, changes) {
-  if (!changes.orderStatus && !changes.paymentStatus && !changes.shipment) return
+export function getOrderNotificationEvents(order, changes) {
+  if (!changes.orderStatus && !changes.paymentStatus && !changes.shipment) return []
   const events = []
   if (changes.orderStatus && order.status === 'confirmed') events.push('order_confirmation')
-  if (changes.orderStatus && order.status === 'processing' && order.paymentStatus === 'paid') events.push('order_confirmation')
+  if (changes.orderStatus && order.status === 'processing') events.push('order_processing')
   if (changes.paymentStatus && order.paymentStatus === 'paid') events.push('payment_confirmation')
-  if (changes.orderStatus && order.status === 'shipped' || changes.shipment && order.status === 'shipped') events.push('order_shipped')
+  if ((changes.orderStatus || changes.shipment) && order.status === 'shipped') events.push('order_shipped')
   if (changes.orderStatus && order.status === 'out_for_delivery') events.push('out_for_delivery')
   if (changes.orderStatus && order.status === 'delivered') events.push('order_delivered')
   if (changes.orderStatus && order.status === 'cancelled') events.push('order_cancelled')
-  try {
-    await sendOrderUpdateNotification(order.user?.email, order, changes)
-  } catch (error) {
-    console.error(`Could not send order update notification for ${order.orderNumber}:`, error.message)
-  }
-  if (events.length) await sendTwilioOrderNotification(order, events)
+  if (changes.paymentStatus && order.paymentStatus === 'refunded') events.push('refund_initiated')
+  return events
 }

@@ -16,6 +16,7 @@ import { errorHandler, notFound } from './middleware/errorHandler.js'
 import { sanitizeMongoInput } from './middleware/sanitizeMongoInput.js'
 import { getAllowedOrigins } from './config/origins.js'
 import { productImageDirectory } from './middleware/productImageUpload.js'
+import { receiveRazorpayWebhook } from './controllers/razorpayWebhookController.js'
 
 const app = express()
 const allowedOrigins = getAllowedOrigins()
@@ -25,10 +26,19 @@ const apiRateLimit = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: 'Too many API requests. Try again later.' },
-  skip: (request) => request.path === '/health',
+  skip: (request) => request.path === '/health' || request.path.startsWith('/auth/') || request.path === '/webhooks/razorpay',
 })
 
-app.set('trust proxy', 1)
+function getTrustProxySetting() {
+  const value = process.env.TRUST_PROXY?.trim()
+  if (!value) return false
+  if (value === 'true') return true
+  if (value === 'false') return false
+  if (/^\d+$/.test(value)) return Number(value)
+  return value
+}
+
+app.set('trust proxy', getTrustProxySetting())
 app.use(helmet())
 app.use(cors({
   credentials: true,
@@ -38,6 +48,7 @@ app.use(cors({
   },
 }))
 app.use('/api/v1', apiRateLimit)
+app.post('/api/v1/webhooks/razorpay', express.raw({ type: 'application/json', limit: '256kb' }), receiveRazorpayWebhook)
 app.use(express.json({ limit: '1mb' }))
 app.use('/uploads/products', express.static(productImageDirectory, { immutable: true, maxAge: '1y' }))
 app.use(cookieParser())

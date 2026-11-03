@@ -17,7 +17,7 @@ const addressSchema = new Schema({
 })
 
 const userSchema = new Schema({
-  name: { type: String, required: true, trim: true, maxlength: 120 },
+  name: { type: String, trim: true, maxlength: 120 },
   email: { type: String, trim: true, lowercase: true, unique: true, sparse: true, maxlength: 254 },
   phone: { type: String, trim: true, unique: true, sparse: true, maxlength: 16 },
   password: { type: String, required: true, select: false, minlength: 12, maxlength: 128 },
@@ -27,6 +27,7 @@ const userSchema = new Schema({
   role: { type: String, enum: ['user', 'admin'], default: 'user', immutable: true },
   emailVerified: { type: Boolean, default: false },
   phoneVerified: { type: Boolean, default: false },
+  whatsappOptIn: { type: Boolean, default: false },
   tokenVersion: { type: Number, default: 0, select: false },
 }, {
   timestamps: true,

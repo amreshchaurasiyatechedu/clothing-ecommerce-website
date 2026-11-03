@@ -10,6 +10,14 @@ const orderItemSchema = new Schema({
   color: { type: String, trim: true, default: '' },
   quantity: { type: Number, required: true, min: 1, validate: Number.isInteger },
   unitPrice: { type: Number, required: true, min: 0 },
+  inventoryTracked: { type: Boolean, default: true },
+}, {
+  toJSON: {
+    transform(_document, result) {
+      delete result.inventoryTracked
+      return result
+    },
+  },
 })
 
 const orderAddressSchema = new Schema({

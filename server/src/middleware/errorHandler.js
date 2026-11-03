@@ -15,12 +15,25 @@ export function errorHandler(error, _request, response, _next) {
   }
 
   if (error.code === 11000) {
-    return response.status(409).json({ error: 'A product with that productId already exists.' })
+    const duplicateFields = Object.keys(error.keyPattern ?? {})
+    if (duplicateFields.some((field) => ['email', 'phone'].includes(field))) {
+      return response.status(409).json({ error: 'An account already exists with that email or phone.' })
+    }
+    if (duplicateFields.includes('productId')) {
+      return response.status(409).json({ error: 'A product with that productId already exists.' })
+    }
+    if (duplicateFields.some((field) => ['sku', 'barcode'].includes(field))) {
+      return response.status(409).json({ error: 'A product with that SKU or barcode already exists.' })
+    }
+    return response.status(409).json({ error: 'A record with that unique value already exists.' })
   }
 
   if (error.name === 'ValidationError') {
     const details = Object.values(error.errors).map((item) => item.message)
-    return response.status(400).json({ error: 'Product validation failed.', details })
+    const resource = error.errors && Object.keys(error.errors).some((field) => ['email', 'phone', 'password', 'name'].includes(field))
+      ? 'Account'
+      : 'Product'
+    return response.status(400).json({ error: `${resource} validation failed.`, details })
   }
 
   if (error.name === 'CastError') {
@@ -28,7 +41,8 @@ export function errorHandler(error, _request, response, _next) {
   }
 
   const statusCode = error.statusCode || 500
-  const message = statusCode >= 500 && error.name !== 'AuthError' ? 'Internal server error.' : error.message
-  if (statusCode >= 500) console.error(error)
+  const isExpectedDomainError = ['AuthError', 'CheckoutError'].includes(error.name)
+  const message = statusCode >= 500 && !isExpectedDomainError ? 'Internal server error.' : error.message
+  if (statusCode >= 500 && !isExpectedDomainError) console.error(error)
   return response.status(statusCode).json({ error: message })
 }

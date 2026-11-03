@@ -9,18 +9,13 @@ import User from '../models/User.js'
 import { calculateCartSummary, CartError, validateQuantity, validateVariant } from '../cart/cartLogic.js'
 import { AuthError } from '../auth/AuthError.js'
 import { normalizeIdentifier } from '../auth/authValidation.js'
-import {
-  sendCodOrderConfirmation,
-  sendOrderCancellationEmail,
-  sendOrderConfirmationEmail,
-  sendPaymentConfirmationEmail,
-  sendTwilioOrderNotification,
-} from '../services/orderNotification.js'
+import { enqueueOrderNotifications } from '../services/orderNotificationQueue.js'
 import { asyncHandler } from '../utils/asyncHandler.js'
 import { isIndianPincode, isPincodeServiceable } from '../delivery/indianPincode.js'
 
 const paymentMethods = new Set(['razorpay', 'upi', 'google_pay', 'cod'])
 const paymentHoldMs = 15 * 60 * 1000
+const paymentHoldCleanupIntervalMs = 60 * 1000
 const addressFields = new Set(['fullName', 'phone', 'houseBuilding', 'street', 'city', 'state', 'pincode', 'country'])
 const requiredAddressFields = [...addressFields]
 
@@ -104,9 +99,9 @@ export function buildOrderItems(cart, productsById) {
   if (!cart?.items.length) throw new CheckoutError('Your cart is empty.', 409)
   return cart.items.map((item) => {
     const product = productsById.get(item.productId)
-    if (!product) throw new CheckoutError(`Product ${item.productId} is no longer available.`, 409)
+    if (!product || product.isVisible === false || product.isArchived === true) throw new CheckoutError(`Product ${item.productId} is no longer available.`, 409)
     validateVariant(product, item.size, item.color)
-    validateQuantity(item.quantity, product.stock)
+    validateQuantity(item.quantity, null)
     const unitPrice = product.discountPrice ?? product.price
     return {
       productId: product.productId,
@@ -116,6 +111,7 @@ export function buildOrderItems(cart, productsById) {
       color: item.color,
       quantity: item.quantity,
       unitPrice,
+      inventoryTracked: false,
     }
   })
 }
@@ -169,10 +165,18 @@ export function validateRazorpayPayment(payment, order) {
 }
 
 async function releaseOrderInventory(order, session) {
-  const quantities = new Map()
-  for (const item of order.items) quantities.set(item.productId, (quantities.get(item.productId) ?? 0) + item.quantity)
-  for (const [productId, quantity] of quantities) {
-    await Product.updateOne({ productId }, { $inc: { stock: quantity } }, { session })
+  for (const item of order.items) {
+    if (!item.inventoryTracked) continue
+    const product = await Product.findOne({ productId: item.productId }).select('variantInventory').session(session)
+    const isVariantTracked = product?.variantInventory?.length > 0
+    const filter = { productId: item.productId }
+    const increment = { stock: item.quantity }
+    if (isVariantTracked) {
+      filter.variantInventory = { $elemMatch: { size: item.size, color: item.color } }
+      increment['variantInventory.$.stock'] = item.quantity
+    }
+    const result = await Product.updateOne(filter, { $inc: increment }, { session })
+    if (result.modifiedCount !== 1) throw new CartError(`Could not restore inventory for ${item.productId} (${item.size}, ${item.color}).`, 409)
   }
 }
 
@@ -208,34 +212,56 @@ async function cancelPendingOrder(userId, orderNumber, paymentStatus = 'failed')
         ],
       }).session(session)
       if (!order) return
+      const originalStatus = order.status
       await releaseOrderInventory(order, session)
       await restoreCartFromOrder(order, session)
       order.status = 'cancelled'
       if (order.paymentMethod !== 'cod') order.paymentStatus = paymentStatus
       order.paymentExpiresAt = null
       await order.save({ session })
+      if (originalStatus !== 'pending_payment') {
+        const user = await User.findById(order.user).session(session)
+        await enqueueOrderNotifications({ order, user, events: ['order_cancelled'], session })
+      }
       cancelled = true
     })
   } finally {
     await session.endSession()
   }
-  if (cancelled) {
-    const order = await Order.findOne({ orderNumber }).populate('user', 'email')
-    if (order) {
-      await sendOrderCancellationEmail(order.user?.email, order)
-      await sendTwilioOrderNotification(order, ['order_cancelled'])
-    }
-  }
   return cancelled
 }
 
-export async function releaseExpiredOrders(userId) {
-  const expired = await Order.find({
-    user: userId,
+export function buildExpiredPaymentOrderFilter({ userId, now = new Date() } = {}) {
+  if (!(now instanceof Date) || Number.isNaN(now.getTime())) throw new TypeError('now must be a valid Date.')
+  return {
+    ...(userId ? { user: userId } : {}),
     status: 'pending_payment',
-    paymentExpiresAt: { $lte: new Date() },
-  }).select('orderNumber')
-  for (const order of expired) await cancelPendingOrder(userId, order.orderNumber)
+    paymentExpiresAt: { $lte: now },
+  }
+}
+
+export async function releaseExpiredOrders(userId) {
+  const expired = await Order.find(buildExpiredPaymentOrderFilter({ userId })).select('orderNumber user')
+  for (const order of expired) await cancelPendingOrder(order.user, order.orderNumber)
+}
+
+export function startExpiredPaymentCleanupJob({ intervalMs = paymentHoldCleanupIntervalMs } = {}) {
+  let running = false
+  const cleanup = async () => {
+    if (running) return
+    running = true
+    try {
+      await releaseExpiredOrders()
+    } catch (error) {
+      console.error('Expired payment hold cleanup failed:', error.message)
+    } finally {
+      running = false
+    }
+  }
+  void cleanup()
+  const timer = setInterval(() => { void cleanup() }, intervalMs)
+  timer.unref?.()
+  return timer
 }
 
 export const createCheckoutOrder = asyncHandler(async (request, response) => {
@@ -252,7 +278,6 @@ export const createCheckoutOrder = asyncHandler(async (request, response) => {
   let order
   let orderItems
   let summary
-  let notificationEmail = ''
 
   try {
     await session.withTransaction(async () => {
@@ -261,7 +286,6 @@ export const createCheckoutOrder = asyncHandler(async (request, response) => {
         Cart.findOne({ user: request.user.id }).session(session),
       ])
       if (!user) throw new CheckoutError('User account was not found.', 404)
-      notificationEmail = user.email ?? ''
       const shippingAddress = resolveAddress(user, input)
       if (!input.addressId) {
         user.addresses.push({ ...shippingAddress, label: 'Checkout address', isDefault: user.addresses.length === 0 })
@@ -277,11 +301,31 @@ export const createCheckoutOrder = asyncHandler(async (request, response) => {
       summary = summarizeOrder(orderItems)
       if (summary.total <= 0) throw new CheckoutError('Order total must be greater than zero.')
 
-      const quantities = new Map()
-      for (const item of orderItems) quantities.set(item.productId, (quantities.get(item.productId) ?? 0) + item.quantity)
-      for (const [productId, quantity] of quantities) {
-        const result = await Product.updateOne({ productId, stock: { $gte: quantity } }, { $inc: { stock: -quantity } }, { session })
-        if (result.modifiedCount !== 1) throw new CartError(`Not enough stock for ${productId}. Review your cart.`, 409)
+      for (const item of orderItems) {
+        const product = productsById.get(item.productId)
+        const filter = {
+          productId: item.productId,
+          isAvailable: true,
+          isVisible: { $ne: false },
+          isArchived: { $ne: true },
+        }
+        let update
+        if (item.inventoryTracked) {
+          const isVariantTracked = product.variantInventory?.length > 0
+          filter.stock = { $gte: item.quantity }
+          update = { $inc: { stock: -item.quantity } }
+          if (isVariantTracked) {
+            filter.variantInventory = { $elemMatch: { size: item.size, color: item.color, stock: { $gte: item.quantity } } }
+            update.$inc['variantInventory.$.stock'] = -item.quantity
+          }
+        } else {
+          update = { $set: { isAvailable: true } }
+        }
+        const result = await Product.updateOne(filter, update, { session })
+        if (result.matchedCount !== 1) {
+          const reason = item.inventoryTracked ? `Not enough stock for ${item.name} in size ${item.size}, color ${item.color}. Review your cart.` : `${item.name} is no longer available.`
+          throw new CartError(reason, 409)
+        }
       }
 
       const orderNumber = `CF-${Date.now().toString(36).toUpperCase()}-${randomBytes(3).toString('hex').toUpperCase()}`
@@ -302,6 +346,9 @@ export const createCheckoutOrder = asyncHandler(async (request, response) => {
         estimatedDeliveryAt: new Date(Date.now() + (adminSettings?.expectedDeliveryDays ?? configDays('EXPECTED_DELIVERY_DAYS', 5)) * 24 * 60 * 60 * 1000),
       }], { session })
       order = created
+      if (!onlinePayment) {
+        await enqueueOrderNotifications({ order, user, events: ['order_confirmation'], session })
+      }
       cart.items = []
       await cart.save({ session })
     })
@@ -310,12 +357,6 @@ export const createCheckoutOrder = asyncHandler(async (request, response) => {
   }
 
   if (!onlinePayment) {
-    try {
-      await sendCodOrderConfirmation(notificationEmail, order)
-    } catch (error) {
-      console.error('Could not send COD order confirmation:', error.message)
-    }
-    await sendTwilioOrderNotification(order, ['order_confirmation'])
     return response.status(201).json({ order: orderResponse(order) })
   }
 
@@ -357,14 +398,18 @@ export const verifyCheckoutPayment = asyncHandler(async (request, response) => {
     user: request.user.id,
     orderNumber: request.params.orderNumber,
     paymentGatewayOrderId: gatewayOrderId,
-    status: 'pending_payment',
-    paymentExpiresAt: { $gt: new Date() },
-  }).populate('user', 'email')
+  })
   if (!order) throw new CheckoutError('This payment session is invalid or expired.', 409)
   const secret = process.env.RAZORPAY_KEY_SECRET
   if (!secret) throw new CheckoutError('Razorpay checkout is not configured.', 503)
   if (!verifyRazorpaySignature(gatewayOrderId, paymentId, signature, secret)) {
     throw new CheckoutError('Payment signature could not be verified.', 400)
+  }
+  if (order.paymentStatus === 'paid' && order.paymentId === paymentId) {
+    return response.json({ order: orderResponse(order) })
+  }
+  if (order.status !== 'pending_payment' || !order.paymentExpiresAt || order.paymentExpiresAt <= new Date()) {
+    throw new CheckoutError('This payment session is invalid or expired.', 409)
   }
 
   let gatewayPayment
@@ -386,14 +431,49 @@ export const verifyCheckoutPayment = asyncHandler(async (request, response) => {
   validateRazorpayPayment(gatewayPayment, order)
 
   order.paymentId = paymentId
-  order.paymentStatus = 'paid'
-  order.status = 'processing'
-  order.paymentExpiresAt = null
-  await order.save()
-  await sendOrderConfirmationEmail(order.user?.email, order)
-  await sendPaymentConfirmationEmail(order.user?.email, order)
-  await sendTwilioOrderNotification(order, ['order_confirmation', 'payment_confirmation'])
-  return response.json({ order: orderResponse(order) })
+  const session = await mongoose.startSession()
+  let confirmedOrder
+  try {
+    await session.withTransaction(async () => {
+      const currentOrder = await Order.findOne({
+        user: request.user.id,
+        orderNumber: request.params.orderNumber,
+        paymentGatewayOrderId: gatewayOrderId,
+        status: 'pending_payment',
+        paymentStatus: 'pending',
+      }).session(session)
+      if (!currentOrder) {
+        const alreadyConfirmed = await Order.findOne({
+          user: request.user.id,
+          orderNumber: request.params.orderNumber,
+          paymentGatewayOrderId: gatewayOrderId,
+          paymentId,
+          paymentStatus: 'paid',
+        }).session(session)
+        if (alreadyConfirmed) {
+          confirmedOrder = alreadyConfirmed
+          return
+        }
+        throw new CheckoutError('This payment session has already been completed or is no longer valid.', 409)
+      }
+      currentOrder.paymentId = paymentId
+      currentOrder.paymentStatus = 'paid'
+      currentOrder.status = 'processing'
+      currentOrder.paymentExpiresAt = null
+      await currentOrder.save({ session })
+      const user = await User.findById(currentOrder.user).session(session)
+      await enqueueOrderNotifications({
+        order: currentOrder,
+        user,
+        events: ['order_confirmation', 'payment_confirmation'],
+        session,
+      })
+      confirmedOrder = currentOrder
+    })
+  } finally {
+    await session.endSession()
+  }
+  return response.json({ order: orderResponse(confirmedOrder) })
 })
 
 export const cancelCheckoutOrder = asyncHandler(async (request, response) => {

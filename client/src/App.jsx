@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react'
-import { BrowserRouter, Link, Navigate, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, Link, Navigate, Route, Routes, useSearchParams } from 'react-router-dom'
 import { SiteLayout } from './components/SiteLayout.jsx'
 import { StoreProvider } from './context/StoreContext.jsx'
 import { HomePage } from './pages/HomePage.jsx'
@@ -7,7 +7,6 @@ import { HomePage } from './pages/HomePage.jsx'
 const CatalogPage = lazy(() => import('./pages/CatalogPages.jsx').then((module) => ({ default: module.CatalogPage })))
 const ProductDetailsPage = lazy(() => import('./pages/CatalogPages.jsx').then((module) => ({ default: module.ProductDetailsPage })))
 const CartPage = lazy(() => import('./pages/CommercePages.jsx').then((module) => ({ default: module.CartPage })))
-const TrackingPage = lazy(() => import('./pages/CommercePages.jsx').then((module) => ({ default: module.TrackingPage })))
 const WishlistPage = lazy(() => import('./pages/CommercePages.jsx').then((module) => ({ default: module.WishlistPage })))
 const CheckoutPage = lazy(() => import('./pages/CheckoutPage.jsx').then((module) => ({ default: module.CheckoutPage })))
 const ProfilePage = lazy(() => import('./pages/DashboardPages.jsx').then((module) => ({ default: module.ProfilePage })))
@@ -27,6 +26,15 @@ function NotFoundPage() {
   )
 }
 
+function OrderTrackingRedirect() {
+  const [searchParams] = useSearchParams()
+  const orderNumber = searchParams.get('order')
+  const destination = orderNumber
+    ? `/account/orders/${encodeURIComponent(orderNumber)}`
+    : '/account'
+  return <Navigate to={destination} replace />
+}
+
 function App() {
   return (
     <StoreProvider>
@@ -41,9 +49,11 @@ function App() {
               <Route path="wishlist" element={<WishlistPage />} />
               <Route path="login" element={<LoginPage />} />
               <Route path="register" element={<RegisterPage />} />
+              <Route path="signup" element={<Navigate to="/register" replace />} />
+              <Route path="verify-otp" element={<Navigate to="/register" replace />} />
               <Route path="/forgot-password" element={<ForgotPasswordPage />} />
               <Route path="checkout" element={<CheckoutPage />} />
-              <Route path="orders/track" element={<TrackingPage />} />
+              <Route path="orders/track" element={<OrderTrackingRedirect />} />
               <Route path="account" element={<ProfilePage />} />
               <Route path="account/orders/:orderNumber" element={<OrderTrackingPage />} />
               <Route path="account/profile" element={<Navigate to="/account" replace />} />

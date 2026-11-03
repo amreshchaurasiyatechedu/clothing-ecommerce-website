@@ -9,6 +9,7 @@ import {
   buildPaymentConfirmationEmail,
   buildRegistrationEmail,
   buildShippingUpdateEmail,
+  formatOrderDate,
 } from './emailTemplates.js'
 
 const formatPrice = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' })
@@ -61,22 +62,39 @@ export function sendPasswordResetEmail(email, user) {
 }
 
 export function buildTwilioOrderNotification(order, events) {
-  const customerName = order.shippingAddress?.fullName?.replace(/\s+/g, ' ').trim() || 'customer'
-  const lines = [`Hello ${customerName},`]
+  const customerName = (order.customerName || order.shippingAddress?.fullName)?.replace(/\s+/g, ' ').trim() || 'customer'
+  const lines = ['YAARI FITS']
   for (const event of events) {
-    if (event === 'order_confirmation') lines.push(`Your order ${order.orderNumber} is confirmed.`)
+    if (event === 'order_confirmation') {
+      lines.push('Your order has been confirmed!')
+      lines.push(`Order ID: ${order.orderNumber}`)
+      lines.push(`Amount: ${formatPrice.format(order.total)}`)
+      lines.push(`Expected delivery: ${formatOrderDate(order.estimatedDeliveryAt)} (estimate)`)
+      lines.push('Thank you for shopping with us!')
+      continue
+    }
     if (event === 'payment_confirmation') lines.push(`Payment for order ${order.orderNumber} is confirmed.`)
+    if (event === 'order_processing') lines.push(`Your order ${order.orderNumber} is being prepared.`)
     if (event === 'order_shipped') {
       lines.push(`Your order ${order.orderNumber} has shipped.`)
       if (order.carrier) lines.push(`Carrier: ${order.carrier}.`)
       if (order.trackingNumber) lines.push(`Tracking number: ${order.trackingNumber}.`)
       if (order.trackingUrl) lines.push(`Track: ${order.trackingUrl}`)
+      lines.push(`Expected delivery: ${formatOrderDate(order.estimatedDeliveryAt)} (estimate, not guaranteed)`)
     }
-    if (event === 'out_for_delivery') lines.push(`Order ${order.orderNumber} is out for delivery.`)
-    if (event === 'order_delivered') lines.push(`Order ${order.orderNumber} has been delivered. Thank you for shopping with Common Form.`)
+    if (event === 'out_for_delivery') {
+      lines.push(`Order ${order.orderNumber} is out for delivery.`)
+      lines.push(`Estimated delivery: ${formatOrderDate(order.estimatedDeliveryAt)} (estimate, not guaranteed)`)
+      if (order.trackingUrl) lines.push(`Track: ${order.trackingUrl}`)
+    }
+    if (event === 'order_delivered') lines.push(`Order ${order.orderNumber} has been delivered. Thank you for shopping with YAARI FITS.`)
     if (event === 'order_cancelled') lines.push(`Order ${order.orderNumber} has been cancelled.`)
+    if (event === 'refund_initiated') lines.push(`A refund has been initiated for order ${order.orderNumber}.`)
   }
-  if (events.includes('order_confirmation') || events.includes('payment_confirmation')) {
+  if (!events.includes('order_confirmation')) {
+    lines.splice(1, 0, `Hello ${customerName},`)
+  }
+  if (events.some((event) => ['payment_confirmation', 'order_processing', 'refund_initiated'].includes(event))) {
     lines.push(`Order total: ${formatPrice.format(order.total)}.`)
   }
   return lines.join('\n')

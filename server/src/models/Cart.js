@@ -12,6 +12,7 @@ const cartItemSchema = new Schema({
 const cartSchema = new Schema({
   user: { type: Schema.Types.ObjectId, ref: 'User', required: true, unique: true, index: true },
   items: { type: [cartItemSchema], default: [] },
+  lastGuestCartMigrationId: { type: String, default: null, maxlength: 100 },
 }, { timestamps: true })
 
 const Cart = mongoose.models.Cart || mongoose.model('Cart', cartSchema)

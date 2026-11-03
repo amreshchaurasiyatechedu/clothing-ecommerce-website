@@ -3,7 +3,7 @@ import mongoose from 'mongoose'
 const otpChallengeSchema = new mongoose.Schema({
   channel: { type: String, enum: ['email', 'phone'], required: true },
   identifier: { type: String, required: true, trim: true, lowercase: true },
-  purpose: { type: String, enum: ['register', 'login', 'reset-password'], required: true },
+  purpose: { type: String, enum: ['register', 'login', 'reset-password', 'verify-phone'], required: true },
   codeHash: { type: String, required: true, select: false },
   attempts: { type: Number, default: 0 },
   expiresAt: { type: Date, required: true },

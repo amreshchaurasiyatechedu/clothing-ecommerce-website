@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import { ArrowRight, Banknote, Check, CreditCard, Smartphone } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
+import { CatalogStatus } from '../components/CatalogStatus.jsx'
 import { useStore } from '../context/useStore.js'
 import { apiAssetUrl, apiRequest } from '../lib/authApi.js'
-import { formatPrice, products } from '../data/products.js'
+import { formatPrice } from '../data/products.js'
 import { indianStates } from '../data/indianStates.js'
 
 const addressFields = [
@@ -46,17 +47,22 @@ function loadRazorpayCheckout() {
   return razorpayScriptPromise
 }
 
-function getCheckoutLines(cart) {
+function getCheckoutLines(cart, products) {
   return cart.map((item) => {
     const product = products.find((entry) => entry.id === (item.productId ?? item.id))
+    const isAvailable = product?.isAvailable ?? item.isAvailable === true
     return {
       ...item,
-      name: item.name ?? product?.name ?? item.productId,
-      image: product?.image ?? apiAssetUrl(item.image),
+      name: product?.name ?? item.name ?? item.productId,
+      image: product?.image || apiAssetUrl(item.image),
       size: item.size ?? 'One size',
       color: item.color ?? product?.colors?.[0] ?? product?.color ?? '',
-      unitPrice: item.unitPrice ?? product?.price ?? 0,
-      lineTotal: (item.unitPrice ?? product?.price ?? 0) * item.quantity,
+      unitPrice: product?.price ?? item.unitPrice ?? 0,
+      regularPrice: product?.compareAt ?? item.regularPrice ?? product?.price ?? item.unitPrice ?? 0,
+      lineTotal: (product?.price ?? item.unitPrice ?? 0) * item.quantity,
+      isAvailable,
+      availableStock: null,
+      exceedsStock: isAvailable !== true,
     }
   })
 }
@@ -64,16 +70,13 @@ function getCheckoutLines(cart) {
 function checkoutSummary(lines, summary) {
   if (summary) return summary
   const subtotal = lines.reduce((total, item) => total + item.lineTotal, 0)
-  const originalSubtotal = lines.reduce((total, item) => {
-    const product = products.find((entry) => entry.id === (item.productId ?? item.id))
-    return total + (product?.compareAt ?? item.unitPrice) * item.quantity
-  }, 0)
+  const originalSubtotal = lines.reduce((total, item) => total + item.regularPrice * item.quantity, 0)
   const deliveryCharge = subtotal === 0 || subtotal >= 5000 ? 0 : 149
   return { originalSubtotal, subtotal, discount: originalSubtotal - subtotal, deliveryCharge, total: subtotal + deliveryCharge }
 }
 
 export function CheckoutPage() {
-  const { cart, cartSummary, cartLoading, customer, refreshCart } = useStore()
+  const { cart, cartSummary, cartLoading, catalogProducts, catalogLoading, catalogError, reloadCatalog, customer, refreshCart, retryGuestCartSync } = useStore()
   const navigate = useNavigate()
   const [addresses, setAddresses] = useState(() => customer?.addresses ?? [])
   const [selectedAddressId, setSelectedAddressId] = useState(() => customer?.addresses?.find((address) => address.isDefault)?._id ?? 'new')
@@ -92,8 +95,9 @@ export function CheckoutPage() {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [pincodeCheck, setPincodeCheck] = useState({ pincode: '', status: 'idle', message: '' })
-  const lines = getCheckoutLines(cart)
-  const summary = checkoutSummary(lines, customer ? cartSummary : null)
+  const lines = getCheckoutLines(cart, catalogProducts)
+  const hasPendingGuestItems = Boolean(customer && cart.some((item) => !item.itemId))
+  const summary = checkoutSummary(lines, customer && !hasPendingGuestItems ? cartSummary : null)
   const selectedAddress = addresses.find((address) => address._id === selectedAddressId)
 
   useEffect(() => {
@@ -164,7 +168,7 @@ export function CheckoutPage() {
       key: payment.keyId,
       amount: payment.amount,
       currency: payment.currency,
-      name: 'Common Form',
+      name: 'YaariFits',
       description: `Order ${order.orderNumber}`,
       order_id: payment.orderId,
       prefill: { name: customer.name, email: customer.email, contact: customer.phone },
@@ -227,8 +231,12 @@ export function CheckoutPage() {
       setError('Your cart is empty.')
       return
     }
-    if (lines.some((line) => line.quantity > line.availableStock)) {
-      setError('Your cart contains an item with insufficient stock. Review your cart before ordering.')
+    if (hasPendingGuestItems) {
+      setError('Your saved bag has not synced to your account yet. Retry bag sync before checkout.')
+      return
+    }
+    if (lines.some((line) => line.exceedsStock)) {
+      setError('Your cart contains an unavailable item. Review your cart before ordering.')
       return
     }
 
@@ -259,8 +267,9 @@ export function CheckoutPage() {
     }
   }
 
+  if (catalogLoading || catalogError || catalogProducts.length === 0) return <CatalogStatus loading={catalogLoading} error={catalogError} empty={catalogProducts.length === 0} onRetry={() => void reloadCatalog()} />
   if (cartLoading) return <section className="empty-state page-shell"><span className="eyebrow">Checkout</span><h1>One moment.</h1><p>Loading your saved cart.</p></section>
-  if (!customer) return <section className="empty-state page-shell"><span className="eyebrow">Secure checkout</span><h1>Sign in to place your order.</h1><p>Your cart will be waiting when you return.</p><Link className="button button-dark" to="/login">Sign in <ArrowRight size={16} /></Link></section>
+  if (!customer) return <section className="empty-state page-shell"><span className="eyebrow">Secure checkout</span><h1>Sign in to place your order.</h1><p>Your cart will be waiting when you return.</p><Link className="button button-dark" to="/login" state={{ from: '/checkout', message: 'Sign in to continue to checkout.' }}>Sign in <ArrowRight size={16} /></Link></section>
   if (!lines.length) return <section className="empty-state page-shell"><span className="eyebrow">Checkout</span><h1>Your bag is empty.</h1><p>Add something good before heading this way.</p><Link to="/shop" className="button button-dark">Shop the collection</Link></section>
 
   const needsNewAddress = selectedAddressId === 'new'
@@ -281,7 +290,8 @@ export function CheckoutPage() {
         <div className="checkout-items checkout-items-full">{lines.map((item) => <div className="checkout-item" key={`${item.productId ?? item.id}-${item.size}-${item.color}`}><img src={item.image} alt="" /><span>{item.name}<small>{item.color} · Size {item.size} · Qty {item.quantity}</small></span><strong>{formatPrice(item.lineTotal)}</strong></div>)}</div>
         <fieldset className="payment-methods"><legend><span className="step-number">03</span><span>Payment method</span></legend>{paymentOptions.map(({ id, title, detail, icon: Icon }) => <label className={`payment-option${paymentMethod === id ? ' selected' : ''}`} key={id}><input type="radio" name="paymentMethod" value={id} checked={paymentMethod === id} onChange={() => setPaymentMethod(id)} /><span className="payment-option-icon"><Icon size={17} /></span><span className="payment-option-copy"><strong>{title}</strong><small>{detail}</small></span>{paymentMethod === id && <Check className="payment-selected-check" size={16} />}</label>)}</fieldset>
         {error && <p className="form-error checkout-error" role="alert">{error}</p>}{notice && <p className="auth-message" role="status">{notice}</p>}
-        <button className="button button-dark place-order" type="submit" disabled={busy || lines.some((line) => line.quantity > line.availableStock)}>{busy ? 'Preparing secure checkout…' : paymentMethod === 'cod' ? 'Place cash-on-delivery order' : 'Continue to secure payment'} <ArrowRight size={17} /></button>
+        {hasPendingGuestItems && <div className="cart-stock-warning" role="alert"><p>Your saved items still need to sync to your account.</p><button type="button" className="text-link" onClick={() => void retryGuestCartSync()}>Retry bag sync</button></div>}
+        <button className="button button-dark place-order" type="submit" disabled={busy || hasPendingGuestItems || lines.some((line) => line.exceedsStock)}>{busy ? 'Preparing secure checkout…' : paymentMethod === 'cod' ? 'Place cash-on-delivery order' : 'Continue to secure payment'} <ArrowRight size={17} /></button>
         <p className="checkout-security-note">Payments are processed securely by Razorpay. Google Pay is offered through Razorpay UPI where supported.</p>
       </div>
       <aside className="checkout-sidebar"><span className="eyebrow">Your order</span><h2>Order summary</h2><OrderSummary summary={summary} /><p className="secure-note">Final total in Indian rupees (INR).</p></aside>

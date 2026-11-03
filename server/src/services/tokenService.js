@@ -11,12 +11,16 @@ export function hashRefreshToken(token) {
   return createHash('sha256').update(token).digest('hex')
 }
 
-function refreshCookieOptions() {
+export function refreshCookieOptions() {
   const production = process.env.NODE_ENV === 'production'
+  const sameSite = process.env.REFRESH_COOKIE_SAME_SITE || (production ? 'none' : 'lax')
+  if (!['strict', 'lax', 'none'].includes(sameSite)) {
+    throw new AuthError('REFRESH_COOKIE_SAME_SITE must be strict, lax, or none.', 503)
+  }
   return {
     httpOnly: true,
-    secure: production,
-    sameSite: process.env.REFRESH_COOKIE_SAME_SITE || (production ? 'none' : 'lax'),
+    secure: production || sameSite === 'none',
+    sameSite,
     path: '/api/v1/auth',
     maxAge: REFRESH_TOKEN_TTL_MS,
   }

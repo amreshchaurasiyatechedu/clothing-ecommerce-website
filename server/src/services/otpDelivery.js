@@ -18,7 +18,13 @@ export async function deliverOtp({ channel, identifier, code, purpose }) {
     console.info(`[DEV OTP] ${channel} ${identifier} (${purpose}): ${code}`)
     return
   }
-  const reason = purpose === 'register' ? 'finish creating your account' : purpose === 'login' ? 'sign in' : 'reset your password'
+  const reason = purpose === 'register'
+    ? 'finish creating your account'
+    : purpose === 'login'
+      ? 'sign in'
+      : purpose === 'verify-phone'
+        ? 'verify your phone number'
+        : 'reset your password'
   const message = `Your Common Form verification code is ${code}. It expires in 10 minutes. Use it to ${reason}. If you did not request this, ignore this message.`
 
   if (channel === 'email') {

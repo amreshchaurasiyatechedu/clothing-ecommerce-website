@@ -19,6 +19,14 @@ function exactMatch(value) {
   return new RegExp(`^${escapeRegex(value)}$`, 'i')
 }
 
+export function parseCategorySlug(value) {
+  const slug = readString(value, 'categorySlug').toLowerCase()
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) {
+    throw new ProductQueryError('categorySlug must contain lowercase letters, numbers, and hyphens.')
+  }
+  return slug
+}
+
 function parseNumber(value, fieldName, { min = 0, max = Number.MAX_SAFE_INTEGER } = {}) {
   const text = readString(value, fieldName)
   const number = Number(text)
@@ -54,6 +62,9 @@ export function buildProductQuery(params = {}) {
       if (value) filter[field] = exactMatch(value)
     }
   }
+  if (params.categorySlug !== undefined) {
+    parseCategorySlug(params.categorySlug)
+  }
 
   if (params.size !== undefined) {
     const sizes = parseList(params.size, 'size')
@@ -84,7 +95,14 @@ export function buildProductQuery(params = {}) {
   if (price.$gte !== undefined && price.$lte !== undefined && price.$gte > price.$lte) {
     throw new ProductQueryError('minPrice cannot be greater than maxPrice.')
   }
-  if (Object.keys(price).length) filter.price = price
+  if (Object.keys(price).length) {
+    filter.$and = [{
+      $or: [
+        { discountPrice: null, price },
+        { discountPrice: price },
+      ],
+    }]
+  }
 
   if (params.rating !== undefined) filter.rating = { $gte: parseNumber(params.rating, 'rating', { max: 5 }) }
 

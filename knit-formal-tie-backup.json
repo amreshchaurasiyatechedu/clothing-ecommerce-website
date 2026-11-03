@@ -1,0 +1,71 @@
+{
+  "productId": "knit-formal-tie",
+  "__v": 0,
+  "brand": "YaariFits",
+  "category": "Accessories",
+  "collectionSlugs": [],
+  "colorFilters": [
+    "Navy Blue",
+    "Wine",
+    "Charcoal"
+  ],
+  "colors": [
+    "Navy",
+    "Wine",
+    "Charcoal"
+  ],
+  "createdAt": "2026-11-01T12:29:37.100Z",
+  "description": "A fine textured tie with a versatile width for office dressing and celebrations.",
+  "discountPercentage": 0,
+  "discountPrice": null,
+  "fabric": "Polyester weave",
+  "fabricFilters": [
+    "Polyester"
+  ],
+  "fit": "Regular Fit",
+  "gender": "Men",
+  "images": [
+    "/clothing-images/clothing-012.jpg",
+    "/clothing-images/clothing-082.jpg"
+  ],
+  "isArchived": false,
+  "isBestSeller": false,
+  "isClearance": false,
+  "isFeatured": false,
+  "isNewArrival": false,
+  "isOnSale": false,
+  "isTrending": false,
+  "isVisible": true,
+  "material": "Polyester weave",
+  "name": "Brown Polo & White Trousers",
+  "occasion": [
+    "Office",
+    "Wedding",
+    "Formal Event"
+  ],
+  "occasionFilters": [
+    "Office",
+    "Wedding",
+    "Formal Event"
+  ],
+  "price": 899,
+  "rating": 0,
+  "reviewCount": 0,
+  "reviews": [],
+  "season": [
+    "All season"
+  ],
+  "sizes": [
+    "One size"
+  ],
+  "stock": 0,
+  "subcategory": "Ties",
+  "swatchColors": [
+    "#38556b",
+    "#e9e1ce",
+    "#292d2b"
+  ],
+  "tags": [],
+  "updatedAt": "2026-11-01T12:34:45.108Z",
+  "isAvailable": true
+}

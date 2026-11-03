@@ -57,10 +57,36 @@ export function validateSubcategoryPayload(body, partial = false) {
 
 export const getStorefrontCategories = asyncHandler(async (_request, response) => {
   await ensureDefaultCategories()
-  const categories = await Category.find({ isActive: true }).sort({ position: 1, name: 1 }).lean()
+  const [categories, productSubcategories] = await Promise.all([
+    Category.find({ isActive: true }).sort({ position: 1, name: 1 }).lean(),
+    Product.aggregate([
+      { $match: { subcategory: { $type: 'string', $ne: '' } } },
+      { $group: { _id: { category: '$category', subcategory: '$subcategory' } } },
+      { $sort: { '_id.category': 1, '_id.subcategory': 1 } },
+    ]),
+  ])
+  const subcategoriesByCategory = new Map()
+  for (const { _id } of productSubcategories) {
+    const subcategories = subcategoriesByCategory.get(_id.category) ?? []
+    subcategories.push(_id.subcategory)
+    subcategoriesByCategory.set(_id.category, subcategories)
+  }
+
   response.json({ data: categories.map((category) => ({
     ...category,
-    subcategories: category.subcategories.filter((subcategory) => subcategory.isActive).sort((first, second) => first.position - second.position),
+    subcategories: (() => {
+      const activeSubcategories = (category.subcategories ?? []).filter((subcategory) => subcategory.isActive)
+      const names = new Set(activeSubcategories.map((subcategory) => subcategory.name))
+      const discovered = (subcategoriesByCategory.get(category.name) ?? [])
+        .filter((name) => !names.has(name))
+        .map((name, index) => ({
+          name,
+          slug: name.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''),
+          isActive: true,
+          position: activeSubcategories.length + index,
+        }))
+      return [...activeSubcategories, ...discovered].sort((first, second) => first.position - second.position)
+    })(),
   })) })
 })
 

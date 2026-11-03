@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createHmac } from 'node:crypto'
-import { buildOrderItems, summarizeOrder, validateCheckoutRequest, validateDeliveryAddress, validateRazorpayPayment, verifyRazorpaySignature } from '../src/controllers/checkoutController.js'
+import { buildExpiredPaymentOrderFilter, buildOrderItems, CheckoutError, summarizeOrder, validateCheckoutRequest, validateDeliveryAddress, validateRazorpayPayment, verifyRazorpaySignature } from '../src/controllers/checkoutController.js'
+import { verifyRazorpayWebhookSignature } from '../src/controllers/razorpayWebhookController.js'
+import { errorHandler } from '../src/middleware/errorHandler.js'
 import { buildCodOrderConfirmation, buildOrderUpdateNotification, buildTwilioOrderNotification } from '../src/services/orderNotification.js'
 import { validateOrderCancellation, validateOrderStatusRequest, validateOrderStatusTransition, validatePaymentStatusTransition } from '../src/controllers/orderController.js'
 import { isIndianPincode, isPincodeServiceable, lookupIndianPincode } from '../src/delivery/indianPincode.js'
@@ -16,6 +18,20 @@ const validAddress = {
   pincode: '400001',
   country: 'India',
 }
+
+test('expired payment holds are scoped by owner when requested and globally schedulable', () => {
+  const now = new Date('2026-10-01T12:00:00.000Z')
+  assert.deepEqual(buildExpiredPaymentOrderFilter({ userId: 'customer-1', now }), {
+    user: 'customer-1',
+    status: 'pending_payment',
+    paymentExpiresAt: { $lte: now },
+  })
+  assert.deepEqual(buildExpiredPaymentOrderFilter({ now }), {
+    status: 'pending_payment',
+    paymentExpiresAt: { $lte: now },
+  })
+  assert.throws(() => buildExpiredPaymentOrderFilter({ now: new Date(Number.NaN) }), /valid Date/)
+})
 
 test('checkout accepts the supported payment methods and rejects malformed requests', () => {
   for (const paymentMethod of ['razorpay', 'upi', 'google_pay', 'cod']) {
@@ -37,7 +53,7 @@ test('checkout validates all delivery address fields and E.164 phone', () => {
   assert.throws(() => validateDeliveryAddress(missingCity), /city is required/)
 })
 
-test('order lines use current database prices, validate stock, and calculate INR totals', () => {
+test('order lines use current prices and product availability without claiming quantity tracking', () => {
   const product = {
     productId: 'everyday-chino',
     name: 'Everyday Chino',
@@ -45,12 +61,20 @@ test('order lines use current database prices, validate stock, and calculate INR
     sizes: ['S', 'M', 'L'],
     colors: ['Moss', 'Navy'],
     stock: 5,
+    variantInventory: [
+      { size: 'S', color: 'Moss', stock: 0 }, { size: 'S', color: 'Navy', stock: 0 },
+      { size: 'M', color: 'Moss', stock: 5 }, { size: 'M', color: 'Navy', stock: 0 },
+      { size: 'L', color: 'Moss', stock: 0 }, { size: 'L', color: 'Navy', stock: 0 },
+    ],
     price: 5999,
     discountPrice: 4799,
+    isVisible: true,
+    isAvailable: true,
   }
   const lines = buildOrderItems({ items: [{ productId: product.productId, size: 'M', color: 'Moss', quantity: 2 }] }, new Map([[product.productId, product]]))
   const withProducts = lines.map((line) => ({ ...line, _product: product }))
   assert.equal(lines[0].unitPrice, 4799)
+  assert.equal(lines[0].inventoryTracked, false)
   assert.equal(lines[0].image, 'chino.jpg')
   assert.deepEqual(summarizeOrder(withProducts), {
     originalSubtotal: 11998,
@@ -60,7 +84,14 @@ test('order lines use current database prices, validate stock, and calculate INR
     total: 9598,
   })
   assert.throws(() => buildOrderItems({ items: [{ productId: product.productId, size: 'XXL', color: 'Moss', quantity: 1 }] }, new Map([[product.productId, product]])), /available size/)
-  assert.throws(() => buildOrderItems({ items: [{ productId: product.productId, size: 'M', color: 'Moss', quantity: 6 }] }, new Map([[product.productId, product]])), /Only 5/)
+  assert.equal(buildOrderItems({ items: [{ productId: product.productId, size: 'M', color: 'Moss', quantity: 600 }] }, new Map([[product.productId, product]]))[0].quantity, 600)
+  assert.throws(() => buildOrderItems({ items: [{ productId: product.productId, size: 'M', color: 'Moss', quantity: 1 }] }, new Map([[product.productId, {
+    ...product,
+    isAvailable: false,
+  }]])), (error) => error.statusCode === 409 && /unavailable/.test(error.message))
+  assert.throws(() => buildOrderItems({ items: [{ productId: product.productId, size: 'M', color: 'Moss', quantity: 1 }] }, new Map([[product.productId, { ...product, isVisible: false }]])), /no longer available/)
+  assert.doesNotThrow(() => buildOrderItems({ items: [{ productId: product.productId, size: 'M', color: 'Moss', quantity: 1 }] }, new Map([[product.productId, { ...product, isVisible: undefined }]])))
+  assert.doesNotThrow(() => buildOrderItems({ items: [{ productId: product.productId, size: 'M', color: 'Moss', quantity: 1 }] }, new Map([[product.productId, { ...product, variantInventory: [] }]])))
 })
 
 test('Razorpay payment signatures are verified against the server secret', () => {
@@ -73,6 +104,17 @@ test('Razorpay payment signatures are verified against the server secret', () =>
   assert.equal(verifyRazorpaySignature(orderId, paymentId, signature, ''), false)
 })
 
+test('Razorpay webhook signatures authenticate the exact raw request body', () => {
+  const rawBody = Buffer.from('{"event":"payment.captured","payload":{}}')
+  const secret = 'razorpay-webhook-test-secret'
+  const signature = createHmac('sha256', secret).update(rawBody).digest('hex')
+  assert.equal(verifyRazorpayWebhookSignature(rawBody, signature, secret), true)
+  assert.equal(verifyRazorpayWebhookSignature(Buffer.from(`${rawBody.toString()} `), signature, secret), false)
+  assert.equal(verifyRazorpayWebhookSignature(rawBody, `${signature.slice(0, -2)}zz`, secret), false)
+  assert.equal(verifyRazorpayWebhookSignature(rawBody, signature, ''), false)
+  assert.equal(verifyRazorpayWebhookSignature(rawBody.toString(), signature, secret), false)
+})
+
 test('Razorpay payment records must match the order and be captured', () => {
   const order = { paymentGatewayOrderId: 'order_gateway_123', total: 9598, currency: 'INR' }
   const payment = { order_id: 'order_gateway_123', amount: 959800, currency: 'INR', status: 'captured' }
@@ -83,6 +125,18 @@ test('Razorpay payment records must match the order and be captured', () => {
   assert.throws(() => validateRazorpayPayment({ ...payment, status: 'authorized' }, order), /not captured/)
 })
 
+test('checkout configuration errors retain their safe, actionable messages', () => {
+  const response = {
+    statusCode: 0,
+    body: null,
+    status(code) { this.statusCode = code; return this },
+    json(payload) { this.body = payload; return this },
+  }
+  errorHandler(new CheckoutError('Razorpay checkout is not configured.', 503), {}, response, () => {})
+  assert.equal(response.statusCode, 503)
+  assert.equal(response.body.error, 'Razorpay checkout is not configured.')
+})
+
 test('COD confirmation email includes the order, items, and amount due', () => {
   const email = buildCodOrderConfirmation({
     orderNumber: 'CF-ORDER-1001',
@@ -90,8 +144,10 @@ test('COD confirmation email includes the order, items, and amount due', () => {
     items: [{ name: 'Relaxed Oxford Shirt', size: 'M', color: 'Navy', quantity: 2 }],
     total: 15600,
   })
-  assert.equal(email.subject, 'Order confirmed: CF-ORDER-1001')
-  assert.match(email.text, /cash-on-delivery order is confirmed/)
+  assert.equal(email.subject, 'Your YAARI FITS Order Has Been Confirmed!')
+  assert.match(email.text, /Order date:/)
+  assert.match(email.text, /Payment method: Cash on delivery/)
+  assert.match(email.text, /Estimated delivery: Not available/)
   assert.match(email.text, /Relaxed Oxford Shirt \(size M, Navy\), quantity 2/)
   assert.match(email.text, /15,600\.00/)
 })
@@ -109,13 +165,15 @@ test('Twilio order notification covers confirmation, payment, shipment, delivery
     'order_confirmation', 'payment_confirmation', 'order_shipped',
     'out_for_delivery', 'order_delivered', 'order_cancelled',
   ])
-  assert.match(body, /order CF-ORDER-1002 is confirmed/)
+  assert.match(body, /Your order has been confirmed!/)
+  assert.match(body, /Order ID: CF-ORDER-1002/)
   assert.match(body, /Payment for order CF-ORDER-1002 is confirmed/)
   assert.match(body, /has shipped/)
   assert.match(body, /TRK-456/)
   assert.match(body, /out for delivery/)
   assert.match(body, /has been delivered/)
   assert.match(body, /has been cancelled/)
+  assert.match(body, /Estimated delivery: .*estimate, not guaranteed/)
 })
 
 test('order status updates accept supported statuses and preserve fulfillment transitions', () => {

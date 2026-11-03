@@ -1,6 +1,6 @@
 import Cart from '../models/Cart.js'
 import Product from '../models/Product.js'
-import { CartError, calculateCartSummary, validateQuantity, validateVariant } from '../cart/cartLogic.js'
+import { CartError, calculateCartSummary, mergeCartItems, validateQuantity, validateVariant } from '../cart/cartLogic.js'
 import { releaseExpiredOrders } from './checkoutController.js'
 import { asyncHandler } from '../utils/asyncHandler.js'
 
@@ -40,8 +40,9 @@ async function serializeCart(cart) {
       size: item.size,
       color: item.color,
       quantity: item.quantity,
-      availableStock: product.stock,
-      exceedsStock: item.quantity > product.stock,
+      isAvailable: product.isAvailable === true && product.isVisible !== false && product.isArchived !== true,
+      availableStock: null,
+      exceedsStock: product.isAvailable !== true || product.isVisible === false || product.isArchived === true,
       unitPrice,
       regularPrice: product.price,
       lineSubtotal: unitPrice * item.quantity,
@@ -63,7 +64,7 @@ async function respondWithCart(cart, response, status = 200) {
 
 async function getProductVariant(productId, size, color) {
   const product = await Product.findOne({ productId })
-  if (!product) throw new CartError('Product not found.', 404)
+  if (!product || product.isVisible === false || product.isArchived === true) throw new CartError('This product is no longer available.', 404)
   validateVariant(product, size, color)
   return product
 }
@@ -82,12 +83,36 @@ export const addCartItem = asyncHandler(async (request, response) => {
   const cart = await findOrCreateCart(request.user.id)
   const existing = cart.items.find((item) => item.productId === product.productId && item.size === size && item.color === color)
   const nextQuantity = (existing?.quantity ?? 0) + quantity
-  validateQuantity(nextQuantity, product.stock)
+  validateQuantity(nextQuantity, null)
 
   if (existing) existing.quantity = nextQuantity
   else cart.items.push({ productId: product.productId, size, color, quantity })
   await cart.save()
   await respondWithCart(cart, response, 201)
+})
+
+export const mergeGuestCart = asyncHandler(async (request, response) => {
+  const { migrationId, items } = request.body ?? {}
+  if (typeof migrationId !== 'string' || !/^[0-9a-f-]{36}$/i.test(migrationId)) {
+    throw new CartError('A valid bag synchronization ID is required.')
+  }
+  if (!Array.isArray(items) || items.length > 100) {
+    throw new CartError('The saved bag must contain no more than 100 items.')
+  }
+
+  const cart = await findOrCreateCart(request.user.id)
+  if (cart.lastGuestCartMigrationId === migrationId) {
+    await respondWithCart(cart, response)
+    return
+  }
+
+  const productIds = [...new Set(items.map((item) => item?.productId).filter((id) => typeof id === 'string'))]
+  const products = await Product.find({ productId: { $in: productIds } }).lean()
+  const productsById = new Map(products.map((product) => [product.productId, product]))
+  cart.items = mergeCartItems(cart.items, items, productsById)
+  cart.lastGuestCartMigrationId = migrationId
+  await cart.save()
+  await respondWithCart(cart, response)
 })
 
 export const updateCartItem = asyncHandler(async (request, response) => {
@@ -100,13 +125,13 @@ export const updateCartItem = asyncHandler(async (request, response) => {
   const color = request.body?.color ?? item.color
   const quantity = request.body?.quantity ?? item.quantity
   const product = await getProductVariant(item.productId, size, color)
-  validateQuantity(quantity, product.stock)
+  validateQuantity(quantity, null)
   const duplicate = cart.items.find((other) => !other._id.equals(item._id)
     && other.productId === item.productId && other.size === size && other.color === color)
 
   if (duplicate) {
     const mergedQuantity = duplicate.quantity + quantity
-    validateQuantity(mergedQuantity, product.stock)
+    validateQuantity(mergedQuantity, null)
     duplicate.quantity = mergedQuantity
     item.deleteOne()
   } else {

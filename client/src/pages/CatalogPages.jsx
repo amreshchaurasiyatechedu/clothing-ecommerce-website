@@ -6,9 +6,14 @@ import { ProductReviews } from '../components/ProductReviews.jsx'
 import { CompleteTheLook } from '../components/CompleteTheLook.jsx'
 import { RecommendationShelf } from '../components/RecommendationShelf.jsx'
 import { mapRecommendationProducts } from '../components/recommendationProducts.js'
+import { CatalogStatus } from '../components/CatalogStatus.jsx'
 import { useStore } from '../context/useStore.js'
-import { apparelSizeGuide, catalogCategories, colorOptions, collections, discountCollections, fabricOptions, fitOptions, formatPrice, occasionOptions, priceBands, products, seasonOptions, shoeSizeGuide, waistSizeGuide } from '../data/products.js'
+import { apparelSizeGuide, catalogCategories, colorOptions, collections, discountCollections, fabricOptions, fitOptions, formatPrice, occasionOptions, priceBands, seasonOptions, shoeSizeGuide, waistSizeGuide } from '../data/products.js'
 import { apiAssetUrl, apiRequest } from '../lib/authApi.js'
+import { getColorSwatch, getProductAvailabilityStatus, isVariantOptionOutOfStock, isVariantPurchasable } from '../lib/inventory.js'
+import { categorySlug as makeCategorySlug } from '../lib/categories.js'
+import { normalizeCatalogProduct } from '../lib/catalogProducts.js'
+import { useVariantSelection } from '../lib/useVariantSelection.js'
 
 const searchStopWords = new Set(['a', 'an', 'the', 'for', 'men', 'wear', 'outfit', 'outfits', 'clothes', 'clothing'])
 const discountFilters = [
@@ -16,7 +21,10 @@ const discountFilters = [
   { value: '20-plus', label: '20% off or more' }, { value: '30-plus', label: '30% off or more' },
   { value: '40-plus', label: '40% off or more' }, { value: 'clearance', label: 'Clearance' },
 ]
-const availabilityFilters = [{ value: 'in-stock', label: 'In stock' }, { value: 'out-of-stock', label: 'Out of stock' }]
+const availabilityFilters = [
+  { value: 'in-stock', label: 'In stock' },
+  { value: 'out-of-stock', label: 'Out of stock' },
+]
 
 function sellingPrice(product) {
   return product.discountPrice != null ? Number(product.discountPrice) : Number(product.price) || 0
@@ -32,38 +40,6 @@ function productDiscount(product) {
 
 function normalizedValues(values) {
   return (Array.isArray(values) ? values : [values]).filter(Boolean).map((value) => String(value).trim().toLowerCase())
-}
-
-function normalizeDatabaseProduct(product) {
-  const colors = product.colors ?? []
-  const images = (product.images ?? []).map(apiAssetUrl).filter(Boolean)
-  const discountPrice = product.discountPrice != null ? Number(product.discountPrice) : null
-  const selling = discountPrice ?? (Number(product.price) || 0)
-  const fabric = product.fabric || product.material || ''
-  return {
-    ...product,
-    id: product.productId,
-    price: selling,
-    compareAt: discountPrice !== null ? Number(product.price) : null,
-    discountPrice: null,
-    discountPercent: Number(product.discountPercentage) || 0,
-    discountPercentage: Number(product.discountPercentage) || 0,
-    image: images[0] ?? '',
-    alternate: images[1] ?? images[0] ?? '',
-    images,
-    color: colors[0] ?? '',
-    colors,
-    fabric,
-    material: fabric,
-    colorFilters: colors,
-    fabricFilters: fabric ? [fabric] : [],
-    occasion: product.occasion ?? [],
-    occasionFilters: product.occasion ?? [],
-    season: product.season ?? [],
-    collectionSlugs: [],
-    label: product.isNewArrival ? 'New arrival' : '',
-    isNew: Boolean(product.isNewArrival),
-  }
 }
 
 function normalizeCatalogText(value) {
@@ -92,15 +68,17 @@ function parseNaturalSearch(query) {
 export function CatalogPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const query = searchParams.get('q') || ''
-  const requestedCategory = searchParams.get('category') || 'All'
+  const categoryParam = searchParams.get('category') || ''
   const [storefrontCategories, setStorefrontCategories] = useState([])
+  const [categoryProducts, setCategoryProducts] = useState(null)
+  const [categoryError, setCategoryError] = useState('')
+  const [categoryErrorSlug, setCategoryErrorSlug] = useState('')
+  const [categoryRetry, setCategoryRetry] = useState(0)
   const requestedCollection = searchParams.get('collection') || ''
   const activeCollection = collections.find((collection) => collection.slug === requestedCollection)
   const requestedDeal = searchParams.get('deal') || ''
   const activeDeal = discountCollections.find((deal) => deal.slug === requestedDeal && deal.kind !== 'combo')
   const requestedSubcategory = searchParams.get('subcategory') || ''
-  const [productMetadata, setProductMetadata] = useState({})
-  const [databaseProducts, setDatabaseProducts] = useState([])
   const [filtersOpen, setFiltersOpen] = useState(false)
   const sort = searchParams.get('sort') || 'newest'
   const selectedSizes = (searchParams.get('size') || '').split(',').filter(Boolean)
@@ -116,10 +94,11 @@ export function CatalogPage() {
   const minimumPrice = searchParams.get('minPrice') || ''
   const maximumPrice = searchParams.get('maxPrice') || ''
   const minimumRating = searchParams.get('rating') || ''
-  const localProductIds = new Set(products.map((product) => product.id))
-  const localProductNames = new Set(products.map((product) => product.name.trim().toLowerCase()))
-  const databaseOnlyProducts = databaseProducts.filter((product) => !localProductIds.has(product.id) && !localProductNames.has(product.name.trim().toLowerCase()))
-  const catalogProducts = [...products, ...databaseOnlyProducts]
+  const { catalogProducts, catalogLoading, catalogError, reloadCatalog } = useStore()
+  const productMetadata = Object.fromEntries(catalogProducts.flatMap((product) => [
+    [product.id, product],
+    [product.name.trim().toLowerCase(), product],
+  ]))
   const metadataValues = Object.values(productMetadata)
   const sizes = [...new Set([...catalogProducts.flatMap((product) => product.sizes ?? []), ...metadataValues.flatMap((product) => product.sizes ?? [])])].sort()
   const colors = [...new Set([...colorOptions, ...catalogProducts.flatMap((product) => product.colors ?? []), ...metadataValues.flatMap((product) => product.colors ?? [])])].sort()
@@ -128,50 +107,66 @@ export function CatalogPage() {
   const occasions = [...new Set([...occasionOptions, ...catalogProducts.flatMap((product) => product.occasion ?? []), ...metadataValues.flatMap((product) => product.occasion ?? [])])].sort()
   const seasons = [...new Set([...seasonOptions, ...catalogProducts.flatMap((product) => product.season ?? []), ...metadataValues.flatMap((product) => product.season ?? [])])].sort()
   const fits = [...new Set([...fitOptions, ...catalogProducts.map((product) => product.fit), ...metadataValues.map((product) => product.fit)].filter(Boolean))].sort()
-  const availableCategories = storefrontCategories.length ? storefrontCategories : catalogCategories
+  const categoryDefinitions = storefrontCategories.length ? storefrontCategories : catalogCategories
+  const categoriesByName = new Map(categoryDefinitions.map((category) => [category.name, category]))
+  for (const product of catalogProducts) {
+    const category = categoriesByName.get(product.category) ?? { name: product.category, subcategories: [] }
+    if (!category.subcategories?.length) {
+      category.subcategories = [...new Set(catalogProducts
+        .filter((entry) => entry.category === product.category && entry.subcategory)
+        .map((entry) => entry.subcategory))].map((name) => ({ name }))
+    }
+    categoriesByName.set(product.category, category)
+  }
+  const availableCategories = [...categoriesByName.values()]
+  const specialCategory = categoryParam.toLowerCase() === 'clothing'
+    ? 'Clothing'
+    : ['new arrivals', 'new-arrivals'].includes(categoryParam.toLowerCase())
+      ? 'New arrivals'
+      : null
+  const selectedCategory = availableCategories.find((category) => category.slug === categoryParam
+    || category.name.toLowerCase() === categoryParam.toLowerCase())
+  const requestedCategory = specialCategory ?? selectedCategory?.name ?? (categoryParam ? 'Unknown category' : 'All')
+  const requestedCategorySlug = selectedCategory?.slug || (selectedCategory ? makeCategorySlug(selectedCategory.name) : '')
   const subcategories = requestedCategory === 'All'
     ? [...new Set(availableCategories.flatMap((category) => (category.subcategories ?? []).map((subcategory) => subcategory.name ?? subcategory)))].sort()
     : availableCategories.find((category) => category.name === requestedCategory)?.subcategories?.map((subcategory) => subcategory.name ?? subcategory) ?? []
-  const categoryNames = [...new Set(availableCategories.map((category) => category.name))]
 
   useEffect(() => {
+    if (!requestedCategorySlug) return undefined
+
     let active = true
-    apiRequest('/products?page=1&limit=100', { auth: false }).then(async (result) => {
-      if (!active) return
-      const pages = await Promise.all(Array.from({ length: Math.max(0, (result.pagination?.totalPages ?? 1) - 1) }, (_, index) =>
-        apiRequest(`/products?page=${index + 2}&limit=100`, { auth: false }),
-      ))
-      if (!active) return
-      const allProducts = [...(result.data ?? []), ...pages.flatMap((page) => page.data ?? [])]
-      const metadata = {}
-      for (const product of allProducts) {
-        const details = {
-          rating: Number(product.rating) || 0,
-          reviewCount: Number(product.reviewCount) || product.reviews?.length || 0,
-          createdAt: product.createdAt ?? null,
-          category: product.category,
-          subcategory: product.subcategory,
-          brand: product.brand,
-          discountPrice: product.discountPrice,
-          discountPercentage: product.discountPercentage,
-          stock: product.stock,
-          sizes: product.sizes,
-          colors: product.colors,
-          fabric: product.fabric,
-          material: product.material,
-          fit: product.fit,
-          occasion: product.occasion,
-          season: product.season,
-          isNewArrival: product.isNewArrival,
-        }
-        if (product.productId) metadata[product.productId] = details
-        if (product.name) metadata[product.name.trim().toLowerCase()] = details
+    const loadCategory = async () => {
+      const firstPage = await apiRequest(`/products?categorySlug=${encodeURIComponent(requestedCategorySlug)}&page=1&limit=100`, { auth: false })
+      if (!Array.isArray(firstPage?.data) || !Number.isInteger(firstPage.pagination?.totalPages)) {
+        throw new Error('The store API returned an invalid category listing.')
       }
-      setProductMetadata(metadata)
-      setDatabaseProducts([...new Map(allProducts.map((product) => [product.productId, normalizeDatabaseProduct(product)])).values()])
-    }).catch(() => {})
+      const pages = await Promise.all(Array.from({ length: Math.max(0, firstPage.pagination.totalPages - 1) }, (_, index) =>
+        apiRequest(`/products?categorySlug=${encodeURIComponent(requestedCategorySlug)}&page=${index + 2}&limit=100`, { auth: false }),
+      ))
+      if (pages.some((page) => !Array.isArray(page?.data))) throw new Error('The store API returned an incomplete category listing.')
+      return [...firstPage.data, ...pages.flatMap((page) => page.data)]
+        .map(normalizeCatalogProduct)
+        .filter((product) => product.id)
+    }
+    loadCategory().then((products) => {
+      if (active) {
+        setCategoryProducts({ slug: requestedCategorySlug, products })
+        setCategoryError('')
+        setCategoryErrorSlug('')
+      }
+    }).catch((error) => {
+      if (active) {
+        setCategoryError(error.message || 'Could not load products for this category.')
+        setCategoryErrorSlug(requestedCategorySlug)
+      }
+    })
     return () => { active = false }
-  }, [])
+  }, [requestedCategorySlug, categoryRetry])
+
+  const listingProducts = requestedCategorySlug
+    ? categoryProducts?.slug === requestedCategorySlug ? categoryProducts.products : []
+    : catalogProducts
 
   useEffect(() => {
     let active = true
@@ -189,13 +184,16 @@ export function CatalogPage() {
   }, { replace: true })
   const selectCategory = (category) => {
     setFiltersOpen(false)
+    setCategoryError('')
+    setCategoryErrorSlug('')
     setSearchParams((current) => {
       const next = new URLSearchParams(current)
-      if (category === 'All') next.delete('category')
+      if (category === 'all') next.delete('category')
       else next.set('category', category)
       next.delete('subcategory')
       next.delete('collection')
       next.delete('deal')
+      next.delete('page')
       return next
     }, { replace: true })
   }
@@ -208,10 +206,10 @@ export function CatalogPage() {
     setSearchParams(query ? { q: query } : {})
   }
   const { tokens: searchTokens, maximumPrice: searchMaximumPrice } = parseNaturalSearch(query)
-  const filtered = catalogProducts.filter((product) => {
+  const filtered = listingProducts.filter((product) => {
     const metadata = productMetadata[product.productId ?? product.id] ?? productMetadata[product.name.trim().toLowerCase()]
-    const category = metadata?.category ?? product.category
-    const subcategory = metadata?.subcategory ?? product.subcategory
+    const category = requestedCategorySlug ? product.category : metadata?.category ?? product.category
+    const subcategory = requestedCategorySlug ? product.subcategory : metadata?.subcategory ?? product.subcategory
     const price = metadata?.discountPrice != null ? Number(metadata.discountPrice) : sellingPrice(product)
     const searchText = normalizeCatalogText([
       product.name, metadata?.brand ?? product.brand, category, subcategory, product.description,
@@ -221,7 +219,10 @@ export function CatalogPage() {
     ].join(' '))
     const matchesQuery = searchTokens.every((token) => searchText.includes(token))
     const matchesSearchPrice = searchMaximumPrice === null || price <= searchMaximumPrice
-    const matchesCategory = requestedCategory === 'All' || (requestedCategory === 'Clothing' && category !== 'Accessories') || (requestedCategory === 'New arrivals' && Boolean(product.isNew || product.label === 'New arrival' || metadata?.isNewArrival)) || category === requestedCategory
+    const matchesCategory = requestedCategory === 'All'
+      || (requestedCategory === 'Clothing' && category !== 'Accessories')
+      || (requestedCategory === 'New arrivals' && Boolean(product.isNew || product.label === 'New arrival' || metadata?.isNewArrival))
+      || (Boolean(requestedCategorySlug) && makeCategorySlug(category) === requestedCategorySlug)
     const matchesCollection = !requestedCollection || product.collectionSlugs.includes(requestedCollection)
     const matchesSubcategory = !requestedSubcategory || subcategory === requestedSubcategory
     const matchesPrice = (minimumPrice === '' || price >= Number(minimumPrice)) && (maximumPrice === '' || price <= Number(maximumPrice))
@@ -242,8 +243,10 @@ export function CatalogPage() {
       if (discount === '40-plus') return discountPercent >= 40
       return discount === 'clearance' && product.isClearance
     })
-    const stock = metadata?.stock ?? product.stock
-    const matchesAvailability = !selectedAvailability.length || selectedAvailability.some((availability) => availability === 'in-stock' ? stock > 0 : stock <= 0)
+    const available = (metadata ?? product).isAvailable === true
+    const matchesAvailability = !selectedAvailability.length || selectedAvailability.some((availability) => availability === 'in-stock'
+      ? available
+      : !available)
     const matchesSize = !selectedSizes.length || selectedSizes.some((size) => normalizedValues(metadata?.sizes ?? product.sizes).includes(size.toLowerCase()))
     const productColors = [
       ...normalizedValues(metadata?.colors ?? product.colors),
@@ -283,6 +286,12 @@ export function CatalogPage() {
   })
   const hasFilters = Boolean(requestedCategory !== 'All' || requestedCollection || requestedDeal || requestedSubcategory || minimumPrice || maximumPrice || selectedBudgets.length || selectedDiscounts.length || selectedAvailability.length || selectedSizes.length || selectedColors.length || selectedBrands.length || selectedMaterials.length || selectedOccasions.length || selectedSeasons.length || selectedFits.length || minimumRating)
   const activeCategory = storefrontCategories.find((category) => category.name === requestedCategory)
+  const currentCategoryError = categoryErrorSlug === requestedCategorySlug ? categoryError : ''
+  const categoryLoading = Boolean(requestedCategorySlug && categoryProducts?.slug !== requestedCategorySlug && !currentCategoryError)
+
+  if (categoryLoading) return <CatalogStatus loading error="" empty={false} onRetry={() => { setCategoryError(''); setCategoryErrorSlug(''); setCategoryRetry((count) => count + 1) }} />
+  if (currentCategoryError) return <CatalogStatus loading={false} error={currentCategoryError} empty={false} onRetry={() => { setCategoryError(''); setCategoryErrorSlug(''); setCategoryRetry((count) => count + 1) }} />
+  if (!requestedCategorySlug && (catalogLoading || catalogError || catalogProducts.length === 0)) return <CatalogStatus loading={catalogLoading} error={catalogError} empty={catalogProducts.length === 0} onRetry={() => void reloadCatalog()} />
 
   return (
     <section className="catalog-page page-shell">
@@ -293,7 +302,12 @@ export function CatalogPage() {
         <aside id="catalog-filter-sidebar" className={`catalog-filter-sidebar${filtersOpen ? ' is-open' : ''}`} aria-label="Product filters" aria-modal={filtersOpen ? 'true' : undefined} role={filtersOpen ? 'dialog' : 'complementary'}>
           <div className="filter-sidebar-heading"><h2>Filters</h2><button className="icon-button filter-sidebar-close" type="button" aria-label="Close filters" onClick={() => setFiltersOpen(false)}><X size={18} /></button></div>
           <div className="catalog-filterbar">
-            <details className="catalog-filter"><summary>Category</summary><div className="catalog-filter-options">{['All', 'Clothing', 'New arrivals', ...categoryNames].map((category) => <label key={category}><input type="radio" name="catalog-category" checked={requestedCategory === category} onChange={() => selectCategory(category)} />{category}</label>)}</div></details>
+            <details className="catalog-filter"><summary>Category</summary><div className="catalog-filter-options">{[
+              { value: 'all', label: 'All' },
+              { value: 'clothing', label: 'Clothing' },
+              { value: 'new-arrivals', label: 'New arrivals' },
+              ...availableCategories.map((category) => ({ value: category.slug || makeCategorySlug(category.name), label: category.name })),
+            ].map(({ value, label }) => <label key={value}><input type="radio" name="catalog-category" checked={value === 'all' ? requestedCategory === 'All' : value === 'clothing' ? requestedCategory === 'Clothing' : value === 'new-arrivals' ? requestedCategory === 'New arrivals' : requestedCategorySlug === value} onChange={() => selectCategory(value)} />{label}</label>)}</div></details>
             <details className="catalog-filter"><summary>Subcategory{subcategories.includes(requestedSubcategory) && <span>1</span>}</summary><div className="catalog-filter-options">{subcategories.map((subcategory) => <label key={subcategory}><input type="checkbox" checked={requestedSubcategory === subcategory} onChange={() => updateParam('subcategory', requestedSubcategory === subcategory ? '' : subcategory)} />{subcategory}</label>)}</div></details>
             <details className="catalog-filter"><summary>Price{selectedBudgets.length > 0 && <span>{selectedBudgets.length}</span>}</summary><div className="catalog-filter-options"><label className="price-range-filter"><span>Custom range</span><div><input type="number" min="0" step="100" aria-label="Minimum price" placeholder="Min ₹" value={minimumPrice} onChange={(event) => updateParam('minPrice', event.target.value)} /><span>to</span><input type="number" min="0" step="100" aria-label="Maximum price" placeholder="Max ₹" value={maximumPrice} onChange={(event) => updateParam('maxPrice', event.target.value)} /></div></label>{priceBands.map((band) => <label key={band.slug}><input type="checkbox" checked={selectedBudgets.includes(band.slug)} onChange={() => toggleOption('budget', selectedBudgets, band.slug)} />{band.label}</label>)}</div></details>
             <details className="catalog-filter"><summary>Brand{selectedBrands.length > 0 && <span>{selectedBrands.length}</span>}</summary><div className="catalog-filter-options">{brands.map((brand) => <label key={brand}><input type="checkbox" checked={selectedBrands.includes(brand)} onChange={() => toggleOption('brand', selectedBrands, brand)} />{brand}</label>)}</div></details>
@@ -327,27 +341,36 @@ export function ProductDetailsPage() {
 }
 
 function ProductDetailsContent({ productId }) {
-  const localProduct = products.find((item) => item.id === productId)
-  const [databaseProduct, setDatabaseProduct] = useState(null)
-  const { addToCart, wishlist, toggleWishlist } = useStore()
+  const { catalogProducts, catalogLoading, catalogError, reloadCatalog, addToCart, wishlist, toggleWishlist, customer } = useStore()
   const navigate = useNavigate()
-  const product = localProduct ?? databaseProduct
-  const [size, setSize] = useState(product?.sizes?.includes('M') ? 'M' : product?.sizes?.[0] ?? 'M')
-  const [color, setColor] = useState(product?.colors?.[0] ?? product?.color ?? '')
+  const [directProduct, setDirectProduct] = useState(null)
+  const [directProductLoading, setDirectProductLoading] = useState(false)
+  const cachedProduct = catalogProducts.find((item) => item.id === productId || item.productId === productId || item.slug === productId || item.routeSlug === productId)
+  const product = cachedProduct ?? directProduct
+  useEffect(() => {
+    if (cachedProduct || directProduct || directProductLoading) return undefined
+    let active = true
+    setDirectProductLoading(true)
+    apiRequest(`/products/${encodeURIComponent(productId)}`, { auth: false })
+      .then((result) => {
+        if (active && result?.data) setDirectProduct(normalizeCatalogProduct(result.data))
+      })
+      .finally(() => {
+        if (active) setDirectProductLoading(false)
+      })
+    return () => { active = false }
+  }, [cachedProduct, directProduct, directProductLoading, productId])
+  const productSizes = product?.sizes ?? []
+  const productColors = product?.colors ?? []
+  const { size, color, selectSize, selectColor } = useVariantSelection(product)
   const [quantity, setQuantity] = useState(1)
+  const [adding, setAdding] = useState(false)
   const [activeImage, setActiveImage] = useState(0)
   const [shareStatus, setShareStatus] = useState('')
   const [reviewSummary, setReviewSummary] = useState(null)
   const [customersAlsoBought, setCustomersAlsoBought] = useState([])
   const sizeGuideRef = useRef(null)
-  useEffect(() => {
-    if (localProduct) return undefined
-    let active = true
-    apiRequest(`/products/${encodeURIComponent(productId)}`, { auth: false })
-      .then((result) => { if (active) setDatabaseProduct(normalizeDatabaseProduct(result.data)) })
-      .catch(() => { if (active) setDatabaseProduct(null) })
-    return () => { active = false }
-  }, [productId, localProduct])
+  const addInFlight = useRef(false)
   useEffect(() => {
     if (!product) return undefined
     let active = true
@@ -361,32 +384,48 @@ function ProductDetailsContent({ productId }) {
       .catch(() => {})
     return () => { active = false }
   }, [productId, product])
+  if (catalogLoading || catalogError || catalogProducts.length === 0 || (directProductLoading && !product)) return <CatalogStatus loading={catalogLoading || directProductLoading} error={catalogError} empty={catalogProducts.length === 0 && !directProductLoading} onRetry={() => void reloadCatalog()} />
   if (!product) return <section className="empty-state"><span className="eyebrow">Piece not found</span><h1>Looks like it moved on.</h1><Link to="/shop" className="button button-dark">Back to the shop</Link></section>
 
   const images = product.images?.length ? product.images : [product.image, product.alternate].filter(Boolean)
-  const sizes = product.sizes?.length ? product.sizes : ['S', 'M', 'L', 'XL']
-  const colors = product.colors?.length ? product.colors : [product.color]
+  const sizes = productSizes
+  const colors = productColors
   const specifications = product.specifications ?? [
     ['Category', product.category],
-    ['Brand', product.brand ?? 'Common Form'],
+    ['Brand', product.brand ?? 'YaariFits'],
     ['Available sizes', sizes.join(', ')],
     ['Available colors', colors.join(', ')],
   ]
-  const stock = product.stock ?? 10
+  const availabilityStatus = getProductAvailabilityStatus(product)
+  const isAvailable = availabilityStatus === 'available'
+  const canPurchase = isVariantPurchasable(product, size, color, quantity)
+  const isSizeAvailable = (option) => !isVariantOptionOutOfStock(product, 'size', option)
+  const isColorAvailable = (option) => !isVariantOptionOutOfStock(product, 'color', option)
   const price = product.discountPrice ?? product.price
   const originalPrice = product.discountPrice ? product.price : product.compareAt
   const discount = originalPrice ? Math.round((1 - price / originalPrice) * 100) : 0
   const reviewRating = reviewSummary?.rating ?? 0
   const reviewCount = reviewSummary?.reviewCount ?? 0
-  const relatedProducts = products
+  const relatedProducts = catalogProducts
     .filter((item) => item.id !== product.id)
     .sort((first, second) => (Number(second.category === product.category) * 4 + Number(second.fit === product.fit) * 2 + second.occasion.filter((occasion) => product.occasion.includes(occasion)).length)
       - (Number(first.category === product.category) * 4 + Number(first.fit === product.fit) * 2 + first.occasion.filter((occasion) => product.occasion.includes(occasion)).length))
     .slice(0, 4)
   const saved = wishlist.includes(product.id)
   const handleAddToCart = async (buyNow = false) => {
-    const added = await addToCart(product, size, color, quantity)
-    if (buyNow && added) navigate('/checkout')
+    if (addInFlight.current || !canPurchase) return
+    addInFlight.current = true
+    setAdding(true)
+    try {
+      const added = await addToCart(product, size, color, quantity)
+      if (buyNow && added) {
+        if (customer) navigate('/checkout')
+        else navigate('/login', { state: { from: '/checkout', message: 'Sign in to continue with your purchase.' } })
+      }
+    } finally {
+      addInFlight.current = false
+      setAdding(false)
+    }
   }
   const shareProduct = async () => {
     try {
@@ -405,22 +444,22 @@ function ProductDetailsContent({ productId }) {
       <Link to="/shop" className="back-link"><ArrowLeft size={15} /> Back to all pieces</Link>
       <div className="detail-layout">
         <div className="detail-gallery">
-          <div className="detail-main-image"><img src={images[activeImage]} alt={`${product.name} in ${color}`} /></div>
-          <div className="detail-thumbnails" aria-label="Product images">{images.map((src, index) => <button className={activeImage === index ? 'thumbnail active' : 'thumbnail'} type="button" key={src} onClick={() => setActiveImage(index)} aria-label={`View product image ${index + 1}`} aria-pressed={activeImage === index}><img src={src} alt="" /></button>)}</div>
+          <div className="detail-main-image"><img src={images[activeImage]} alt={`${product.name} in ${color}`} />{availabilityStatus === 'unavailable' && <span className="product-stock-badge">OUT OF STOCK</span>}</div>
+          <div className="detail-thumbnails" aria-label="Product images">{images.map((src, index) => <button className={activeImage === index ? 'thumbnail active' : 'thumbnail'} type="button" key={`${src}-${index}`} onClick={() => setActiveImage(index)} aria-label={`View product image ${index + 1}`} aria-pressed={activeImage === index}><img src={src} alt="" /></button>)}</div>
         </div>
         <div className="detail-copy">
-          <div className="detail-topline"><span className="eyebrow">{product.category} / {product.brand ?? 'Common Form'}</span><button type="button" className="share-button" onClick={shareProduct} aria-label="Share product"><Share2 size={16} /><span>{shareStatus || 'Share'}</span></button></div>
-          <span className="detail-brand">{product.brand ?? 'Common Form'}</span>
+          <div className="detail-topline"><span className="eyebrow">{product.category} / {product.brand ?? 'YaariFits'}</span><button type="button" className="share-button" onClick={shareProduct} aria-label="Share product"><Share2 size={16} /><span>{shareStatus || 'Share'}</span></button></div>
+          <span className="detail-brand">{product.brand ?? 'YaariFits'}</span>
           <h1>{product.name}</h1>
           <a className="detail-rating-link" href="#customer-reviews"><span className="rating-stars" aria-label={`${reviewRating} out of 5 stars`}>{'★'.repeat(Math.round(reviewRating))}{'☆'.repeat(5 - Math.round(reviewRating))}</span><strong>{reviewRating.toFixed(1)}</strong><span>({reviewCount} reviews)</span></a>
           <div className="detail-price"><strong>{formatPrice(price)}</strong>{originalPrice && <del>{formatPrice(originalPrice)}</del>}{discount > 0 && <span className="discount-chip">-{discount}%</span>}</div>
           <p className="detail-description">{product.description}</p>
           <p className="detail-fabric"><strong>Fabric</strong><span>{product.material}</span></p>
-          <div className="variant-block"><div className="variant-heading"><span>Color</span><strong>{color}</strong></div><div className="color-options" role="group" aria-label="Choose a color">{colors.map((option, index) => <button type="button" key={option} className={`color-option${color === option ? ' selected' : ''}`} style={{ '--swatch-color': product.swatchColors?.[index] ?? ['#a7bbc5', '#f3f0e8', '#303b4d', '#68765e'][index % 4] }} onClick={() => setColor(option)} aria-label={option} aria-pressed={color === option}><span /></button>)}</div></div>
-          <div className="variant-block"><div className="variant-heading"><span>Size</span><button type="button" className="text-link size-guide" aria-haspopup="dialog" onClick={() => sizeGuideRef.current?.showModal()}><Ruler size={14} /> Size guide</button></div><div className="size-options" role="group" aria-label="Choose a size">{sizes.map((option) => <button type="button" key={option} className={size === option ? 'size-option selected' : 'size-option'} onClick={() => setSize(option)} aria-pressed={size === option}>{option}</button>)}</div></div>
-          <div className={`stock-status${stock <= 3 ? ' low-stock' : ''}`}>{stock > 0 ? <><span className="stock-dot" />{stock <= 3 ? `Only ${stock} left in this color` : 'In stock and ready to ship'}</> : 'Currently out of stock'}</div>
-          <div className="purchase-row"><div className="quantity-selector" aria-label="Quantity"><button type="button" aria-label="Decrease quantity" onClick={() => setQuantity((current) => Math.max(1, current - 1))} disabled={quantity <= 1}><Minus size={15} /></button><span>{quantity}</span><button type="button" aria-label="Increase quantity" onClick={() => setQuantity((current) => Math.min(Math.max(stock, 1), current + 1))} disabled={quantity >= stock}><Plus size={15} /></button></div><button className="button button-dark add-to-bag" type="button" onClick={() => handleAddToCart()} disabled={stock <= 0}><ShoppingBag size={17} /> Add to cart <span>{formatPrice(price * quantity)}</span></button></div>
-          <button className="button button-buy-now" type="button" onClick={() => handleAddToCart(true)} disabled={stock <= 0}>Buy now <ArrowRight size={17} /></button>
+          {colors.length > 0 && <div className="variant-block"><div className="variant-heading"><span>Color</span><strong>{color || 'Choose a color'}</strong></div><div className="color-options" role="group" aria-label="Choose a color">{colors.map((option) => <button type="button" key={option} className={`color-option${color === option ? ' selected' : ''}`} style={{ '--swatch-color': getColorSwatch(option) }} onClick={() => selectColor(option)} aria-label={option} aria-pressed={color === option} disabled={!isColorAvailable(option)} title={option}><span /></button>)}</div></div>}
+          {sizes.length > 0 && <div className="variant-block"><div className="variant-heading"><span>Size{size ? `: ${size}` : ' — choose one'}</span><button type="button" className="text-link size-guide" aria-haspopup="dialog" onClick={() => sizeGuideRef.current?.showModal()}><Ruler size={14} /> Size guide</button></div><div className="size-options" role="group" aria-label="Choose a size">{sizes.map((option) => <button type="button" key={option} className={size === option ? 'size-option selected' : 'size-option'} onClick={() => selectSize(option)} aria-pressed={size === option} disabled={!isSizeAvailable(option)} title={option}>{option}</button>)}</div></div>}
+          <div className={`stock-status${availabilityStatus !== 'available' ? ' out-of-stock' : ''}`} role="status">{!isAvailable ? 'Out of stock.' : !canPurchase ? `Choose a ${[sizes.length > 0 && !size ? 'size' : '', colors.length > 0 && !color ? 'color' : ''].filter(Boolean).join(' and ')} to check availability.` : 'Available'}</div>
+          <div className="purchase-row"><div className="quantity-selector" aria-label="Quantity"><button type="button" aria-label="Decrease quantity" onClick={() => setQuantity((current) => Math.max(1, current - 1))} disabled={quantity <= 1}><Minus size={15} /></button><span>{quantity}</span><button type="button" aria-label="Increase quantity" onClick={() => setQuantity((current) => current + 1)}><Plus size={15} /></button></div><button className="button button-dark add-to-bag" type="button" onClick={() => handleAddToCart()} disabled={!canPurchase || adding}><ShoppingBag size={17} /> {adding ? 'Adding…' : !isAvailable ? 'Unavailable' : canPurchase ? 'Add to cart' : 'Choose options'} <span>{formatPrice(price * quantity)}</span></button></div>
+          <button className="button button-buy-now" type="button" onClick={() => handleAddToCart(true)} disabled={!canPurchase || adding}>{adding ? 'Adding…' : !isAvailable ? 'Unavailable' : canPurchase ? 'Buy now' : 'Choose options'} <ArrowRight size={17} /></button>
           <button className={`save-detail${saved ? ' is-saved' : ''}`} type="button" onClick={() => toggleWishlist(product)}><Heart size={17} fill={saved ? 'currentColor' : 'none'} /> {saved ? 'Saved to your wishlist' : 'Add to wishlist'}</button>
           <div className="detail-perks"><p><PackageCheck size={15} /> Free shipping on orders over ₹5,000</p><p><Check size={15} /> Easy returns within 30 days</p></div>
         </div>

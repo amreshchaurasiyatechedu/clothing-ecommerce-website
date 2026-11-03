@@ -151,7 +151,7 @@ const occasionMatchers = [
   ['Daily Wear', /everyday|daily|basic|chino|jogger|rotation/i],
   ['Formal Event', /formal|wedding|reception|engagement|ceremony|sherwani/i],
 ]
-const catalogEntries = [
+export const catalogEntries = [
   { id: 'relaxed-oxford', name: 'Relaxed Oxford Shirt', category: 'Shirts', subcategory: 'Oxford Shirts', price: 1899, compareAt: 2299, material: 'Cotton oxford', color: 'Washed sky', colors: ['Washed sky', 'White', 'Navy'], occasion: ['Office', 'Casual'], season: ['All season'], fit: 'Relaxed', image: 'photo-1598033129183-c4f50c736f10', description: 'A breathable cotton oxford with a relaxed shoulder, made for long office days and easy weekends.' },
   { id: 'weekend-overshirt', name: 'Monsoon Check Overshirt', category: 'Shirts', subcategory: 'Checked Shirts', price: 1599, isNew: true, material: 'Cotton twill', color: 'Stone check', colors: ['Stone check', 'Forest check'], occasion: ['College', 'Casual', 'Travel'], season: ['Monsoon', 'Winter'], fit: 'Relaxed', image: 'photo-1617137968427-85924c800a22', description: 'A quick-drying cotton check with room to layer when a humid day turns cool.' },
   { id: 'linen-office-shirt', name: 'Airy Linen Office Shirt', category: 'Shirts', subcategory: 'Linen Shirts', price: 2199, material: 'Linen-cotton', color: 'Natural white', colors: ['Natural white', 'Sage', 'Indigo', 'Light Blue'], occasion: ['Office', 'Casual'], season: ['Summer'], fit: 'Regular', image: 'photo-1603252109303-2751441dd157', description: 'A light linen-cotton weave that stays comfortable through warm commutes and humid afternoons.' },
@@ -2484,6 +2484,101 @@ export const mensZipBundle = [
   }
 ]
 
+const mensZipProductNames = [
+  'Beige Button-Front Shirt', 'Pink Casual Shirt', 'Beige Check Overshirt', 'Grey Utility Shirt', 'Black Zip Hoodie',
+  'Brown Field Jacket', 'Black Zip Hoodie', 'Orange Graphic Hoodie', 'Black Hoodie', 'Black Ribbed Polo',
+  'Taupe Polo Shirt', 'Ivory Ribbed Polo', 'Grey Bomber Jacket', 'Beige Straight Trousers', 'Beige Polo Shirt',
+  'Black Ribbed Sweater', 'Ivory Ribbed Sweater', 'Beige Wide-Leg Trousers', 'Beige Zip Jacket', 'Sand Hoodie',
+  'Jogger Pants', 'White Bomber Jacket', 'Black Contrast Polo', 'Navy Polo Shirt', 'Cream Contrast Polo',
+  'Drawstring Shorts', 'White Polo Shirt', 'Brown Button-Up Shirt', 'Slate Blue Polo', 'Cream Button-Up Shirt',
+  'Black Contrast Shirt', 'Navy Button-Up Shirt', 'Blue Button-Up Shirt', 'Sky Blue Button-Up Shirt', 'White Button-Up Shirt',
+  'White Contrast Shirt', 'Burgundy Button-Up Shirt', 'Light Blue Button-Up Shirt', 'White Formal Shirt', 'Navy Formal Shirt',
+  'White Straight Trousers', 'Black Straight Trousers', 'White Shirt & Navy Trousers', 'Black Button-Up Shirt', 'Charcoal Overshirt',
+  'Black Slim-Fit Shirt', 'Black Button-Up Shirt', 'Black Quarter-Zip Sweatshirt', 'Black Joggers', 'White Casual Shirt',
+  'Ivory Cargo Pants', 'Green Cargo Pants', 'Black Cargo Pants', 'Grey Utility Overshirt', 'Black Varsity Sweatshirt',
+  'Shirt & Trouser Set', 'Blue Straight Jeans', 'Blue Check Shirt', 'Yellow Check Shirt', 'Navy Check Overshirt',
+  'Black Short-Sleeve Hoodie', 'Black Lace-Up Hoodie', 'Black Sleeveless Tee', 'Black Sleeveless Hoodie', 'Black Casual Jacket',
+  'Black Sleeveless Hoodie', 'Grey Graphic Tank', 'Navy Short-Sleeve Hoodie', 'Yellow Sleeveless Hoodie', 'White Sleeveless Tee',
+  'White Sleeveless Hoodie', 'White Check Shirt', 'Black Graphic Jacket', 'Taupe Crewneck Sweater', 'Beige Sleeveless Tee',
+  'Blue Ombre Denim Jacket', 'White Denim Jacket', 'Blue Denim Hoodie Jacket', 'Black Ombre Sweatshirt', 'Beige Bomber Jacket',
+  'Grey Hooded Overshirt', 'Light Grey Casual Shirt', 'Black Faux-Leather Jacket', 'Blue Ombre Denim Shirt', 'Dark Denim Jeans',
+  'Blue Check Shirt', 'Peach Ombre Shirt', 'Teal Check Shirt', 'Red Check Overshirt', 'Pink Check Shirt',
+  'Black & White Colorblock Jacket', 'Beige Check Overshirt', 'Light Blue Denim Shirt', 'Multicolor Check Overshirt', 'Charcoal Straight Jeans',
+  'Light Wash Jeans', 'Grey Straight Jeans', 'Blue Straight Jeans', 'Dark Wash Ripped Jeans', 'Black Cargo Pants',
+  'Grey Bomber Jacket', 'Cream Varsity Jacket', 'Navy Varsity Jacket', 'Olive Utility Jacket', 'Burgundy Crewneck Sweater',
+  'Green Check Overshirt', 'Black Distressed Jeans',
+]
+
+export const productNameCorrections = Object.fromEntries([
+  ...Object.entries({
+    'black-party-shirt': 'Black Plaid Shirt',
+    'canvas-belt': 'Folded Polo Collection',
+    'canvas-casual-shoes': 'Blue Ombre Denim Jacket',
+    'cargo-denim': 'Black Denim Jeans',
+    'casual-cotton-pants': 'Distressed Denim Jeans',
+    'chelsea-boots': 'Black Textured Jacket',
+    'city-sneakers': 'Grey Denim Jacket',
+    'classic-sherwani': 'Embroidered Short-Sleeve Shirt',
+    'classic-sunglasses': 'Embroidered Shirt',
+    'corduroy-trousers': 'Light Wash Jeans',
+    'cotton-baseball-cap': 'Black Plaid Shirt',
+    'cotton-boxers': 'White Sleeveless Tee',
+    'cotton-bucket-hat': 'Patchwork Shirt',
+    'cotton-cargo-shorts': 'Light Wash Jeans',
+    'cotton-kurta': 'Embroidered Kurta Jacket',
+    'cotton-vest-pack': 'Black Sleeveless Vest',
+    'daily-cotton-shirt': 'Blue Plaid Shirt',
+    'denim-jacket': 'Green Utility Overshirt',
+    'everyday-backpack': 'Beige Knit Polo',
+    'everyday-slippers': 'Olive Utility Overshirt',
+    'festive-collar-shirt': 'Blue Plaid Shirt',
+    'festive-printed-kurta': 'Printed White Kurta',
+    'formal-derby-shoes': 'Black Jacket',
+    'formal-trousers': 'Denim Jeans Collection',
+    'full-sleeve-tee': 'Beige Crewneck Tee',
+    'graphic-college-tee': 'Green Crewneck Tee',
+    'gym-compression-tee': 'Black Crewneck Tee',
+    'gym-joggers': 'Green Crewneck Tee',
+    'henley-tee': 'Black Crewneck Tee',
+    'indo-western-set': 'Printed Ethnic Jacket',
+    'kurta-pajama-set': 'Panda Print Kurta',
+    'leather-card-wallet': 'Black Sleeveless Tee',
+    'leather-sandals': 'Beige Zip Jacket',
+    'lightweight-trousers': 'Light Wash Jeans',
+    'linen-office-shirt': 'Rust Utility Jacket',
+    'lounge-pajamas': 'White Sleeveless Tee',
+    'mandarin-shirt': 'Beige Casual Shirt',
+    'merino-crew': 'Black Logo Hoodie',
+    'minimal-watch': 'White Sleeveless Tee',
+    'monsoon-cargo-pants': 'Light Wash Jeans',
+    'monsoon-windcheater': 'Grey Denim Jacket',
+    'nehru-jacket': 'Printed Short-Sleeve Shirt',
+    'office-formal-shirt': 'Ivory Check Sweater',
+    'pathani-kurta': 'Patchwork Shirt',
+    'polo-tee': 'Red Crewneck Tee',
+    'premium-trousers': 'Folded Dark Jeans',
+    'printed-cotton-shorts': 'Black Cargo Pants',
+    'printed-cuban-shirt': 'Green Printed Shirt',
+    'printed-party-shirt': 'Blue Printed Shirt',
+    'puffer-jacket': 'Black Casual Jacket',
+    'quick-dry-running-tee': 'White Crewneck Tee',
+    'running-track-pants': 'Light Blue Crewneck Tee',
+    'sports-wind-jacket': 'White Crewneck Tee',
+    'statement-tee': 'Light Blue Crewneck Tee',
+    'suede-loafers': 'Black Hooded Jacket',
+    'tailored-blazer': 'Black Button-Front Jacket',
+    'three-pack-socks': 'Three-Piece Polo Set',
+    'training-shorts': 'Light Wash Jeans',
+    'utility-sling-bag': 'White Shirt & Brown Trousers',
+    'weekend-overshirt': 'Navy Overshirt',
+    'wide-leg-linen-pants': 'Dark Wide-Leg Jeans',
+    'wool-blend-pullover': 'Burgundy Hoodie',
+    'woven-pocket-square': 'Ivory Check Sweater',
+    'zip-hoodie': 'White Crewneck Sweatshirt',
+  }),
+  ...mensZipProductNames.map((name, index) => [`mens-zip-${String(index + 1).padStart(3, '0')}`, name]),
+])
+
 export const products = [...catalogEntries, ...mensZipBundle].map((product, index) => {
   const photoSlots = categoryPhotoSlots[product.category] ?? categoryPhotoSlots.Shirts
   const photoIndex = categoryPhotoCounts.get(product.category) ?? 0
@@ -2498,11 +2593,13 @@ export const products = [...catalogEntries, ...mensZipBundle].map((product, inde
   const sizes = product.category === 'Shoes' ? ['6', '7', '8', '9', '10', '11', '12'] : product.category === 'Accessories' ? ['One size'] : isWaistSized ? waistSizes : apparelSizes
   const discountPercent = productDiscounts[product.id] ?? (product.compareAt > product.price ? Math.round((1 - product.price / product.compareAt) * 100) : 0)
   const compareAt = productDiscounts[product.id] ? Math.round(product.price / (1 - discountPercent / 100)) : product.compareAt ?? (discountPercent ? Math.round(product.price / (1 - discountPercent / 100)) : null)
-  const productText = `${product.name} ${product.category} ${product.subcategory} ${product.description}`
+  const name = productNameCorrections[product.id] ?? product.name
+  const productText = `${name} ${product.category} ${product.subcategory} ${product.description}`
   return {
     ...product,
+    name,
     fit: fitOptions.includes(product.fit) ? product.fit : fitAliases[product.fit] ?? 'Regular Fit',
-    brand: 'Common Form',
+    brand: 'YaariFits',
     image: customImage,
     alternate: customAlternate,
     images: [customImage, customAlternate],
@@ -2522,6 +2619,15 @@ export const products = [...catalogEntries, ...mensZipBundle].map((product, inde
     specifications: [['Fabric', product.material], ['Fit', product.fit], ['Occasion', product.occasion.join(', ')], ['Season', product.season.join(', ')], ['Available sizes', sizes.join(', ')], ['Care', 'Wash according to garment label']],
   }
 })
+
+const primaryImageCounts = new Map()
+for (const product of products) {
+  const primaryImage = product.images[0]
+  primaryImageCounts.set(primaryImage, (primaryImageCounts.get(primaryImage) ?? 0) + 1)
+}
+export const productNameManualReviewIds = products
+  .filter((product) => primaryImageCounts.get(product.images[0]) > 1)
+  .map((product) => product.id)
 
 export const formatPrice = (amount) =>
   new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(amount)

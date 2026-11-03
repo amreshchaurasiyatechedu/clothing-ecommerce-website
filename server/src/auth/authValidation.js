@@ -31,6 +31,28 @@ export function validatePassword(value) {
   return value
 }
 
+export function validateLoginPassword(value) {
+  if (typeof value !== 'string' || value.length < 1 || value.length > 128) {
+    throw new AuthError('Enter your password (maximum 128 characters).')
+  }
+  return value
+}
+
+export function validateRegistrationDetails(input = {}) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) {
+    throw new AuthError('Registration details must be an object.')
+  }
+  const unsupportedFields = Object.keys(input).filter((field) => !['email', 'password'].includes(field))
+  if (unsupportedFields.length) {
+    throw new AuthError(`Registration accepts only email and password; unsupported fields: ${unsupportedFields.join(', ')}.`)
+  }
+
+  return {
+    email: normalizeIdentifier('email', input.email),
+    password: validatePassword(input.password),
+  }
+}
+
 export function createOtp() {
   return String(randomInt(0, 1_000_000)).padStart(6, '0')
 }

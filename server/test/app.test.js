@@ -28,6 +28,7 @@ test('health route responds and protected product/admin routes require authentic
     })
     assert.equal(trustedRefresh.status, 401)
     assert.deepEqual(await trustedRefresh.json(), { error: 'Refresh session is not valid.' })
+    assert.equal(trustedRefresh.headers.get('set-cookie'), null)
 
     const rejectedOrigin = await fetch(`${baseUrl}/api/v1/auth/refresh`, {
       method: 'POST',
@@ -51,6 +52,10 @@ test('health route responds and protected product/admin routes require authentic
     const overview = await fetch(`${baseUrl}/api/v1/admin/overview`)
     assert.equal(overview.status, 401)
     assert.deepEqual(await overview.json(), { error: 'Authentication is required.' })
+
+    const adminProducts = await fetch(`${baseUrl}/api/v1/admin/products`)
+    assert.equal(adminProducts.status, 401)
+    assert.deepEqual(await adminProducts.json(), { error: 'Authentication is required.' })
 
     const productImages = await fetch(`${baseUrl}/api/v1/admin/products/images`, { method: 'POST' })
     assert.equal(productImages.status, 401)
@@ -80,9 +85,33 @@ test('health route responds and protected product/admin routes require authentic
     assert.equal(dashboard.status, 401)
     assert.deepEqual(await dashboard.json(), { error: 'Authentication is required.' })
 
+    const requestPhoneVerification = await fetch(`${baseUrl}/api/v1/users/me/phone/request`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ phone: '+14155550123' }),
+    })
+    assert.equal(requestPhoneVerification.status, 401)
+    assert.deepEqual(await requestPhoneVerification.json(), { error: 'Authentication is required.' })
+
+    const verifyProfilePhone = await fetch(`${baseUrl}/api/v1/users/me/phone/verify`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ phone: '+14155550123', code: '000000' }),
+    })
+    assert.equal(verifyProfilePhone.status, 401)
+    assert.deepEqual(await verifyProfilePhone.json(), { error: 'Authentication is required.' })
+
     const cart = await fetch(`${baseUrl}/api/v1/cart`)
     assert.equal(cart.status, 401)
     assert.deepEqual(await cart.json(), { error: 'Authentication is required.' })
+
+    const mergeGuestCart = await fetch(`${baseUrl}/api/v1/cart/merge-guest`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ migrationId: '00000000-0000-4000-8000-000000000000', items: [] }),
+    })
+    assert.equal(mergeGuestCart.status, 401)
+    assert.deepEqual(await mergeGuestCart.json(), { error: 'Authentication is required.' })
 
     const wishlist = await fetch(`${baseUrl}/api/v1/users/me/wishlist`)
     assert.equal(wishlist.status, 401)
@@ -107,6 +136,40 @@ test('health route responds and protected product/admin routes require authentic
     })
     assert.equal(verifyPayment.status, 401)
     assert.deepEqual(await verifyPayment.json(), { error: 'Authentication is required.' })
+  } finally {
+    await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()))
+  }
+})
+
+test('preflight permits only the configured local storefront origins with credentials', async () => {
+  const server = app.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  const address = server.address()
+  const baseUrl = `http://127.0.0.1:${address.port}`
+
+  try {
+    for (const origin of ['http://localhost:5173', 'http://127.0.0.1:5173']) {
+      const preflight = await fetch(`${baseUrl}/api/v1/auth/refresh`, {
+        method: 'OPTIONS',
+        headers: {
+          origin,
+          'access-control-request-method': 'POST',
+          'access-control-request-headers': 'content-type',
+        },
+      })
+      assert.equal(preflight.status, 204)
+      assert.equal(preflight.headers.get('access-control-allow-origin'), origin)
+      assert.equal(preflight.headers.get('access-control-allow-credentials'), 'true')
+    }
+
+    const rejected = await fetch(`${baseUrl}/api/v1/auth/refresh`, {
+      method: 'OPTIONS',
+      headers: {
+        origin: 'https://untrusted.example',
+        'access-control-request-method': 'POST',
+      },
+    })
+    assert.equal(rejected.status, 403)
   } finally {
     await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()))
   }

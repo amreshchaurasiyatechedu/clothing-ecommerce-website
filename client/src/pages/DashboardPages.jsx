@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom'
 import { ProductCard } from '../components/ProductCard.jsx'
 import { mapRecommendationProducts } from '../components/recommendationProducts.js'
 import { useStore } from '../context/useStore.js'
-import { apiRequest } from '../lib/authApi.js'
+import { apiRequest, requestPhoneVerification, verifyProfilePhone } from '../lib/authApi.js'
 import { formatPrice } from '../data/products.js'
 
 const dashboardTabs = [
@@ -47,7 +47,7 @@ export function ProfilePage() {
   const orders = dashboard?.orders ?? []
 
   return <section className="page-shell dashboard-page">
-    <header className="dashboard-heading"><div><span className="eyebrow">Your corner of the store</span><h1>Good to see you, {customer.name}.</h1><p>Manage your details, addresses, and orders.</p></div><button type="button" className="text-link signout-button" onClick={() => void logout()}><LogOut size={15} /> Sign out</button></header>
+    <header className="dashboard-heading"><div><span className="eyebrow">Your corner of the store</span><h1>{customer.name ? `Good to see you, ${customer.name}.` : 'Your account.'}</h1><p>Manage your details, addresses, and orders.</p></div><button type="button" className="text-link signout-button" onClick={() => void logout()}><LogOut size={15} /> Sign out</button></header>
     <div className="dashboard-layout">
       <nav className="dashboard-nav" aria-label="Account sections" role="tablist">{dashboardTabs.map(({ id, label, icon: Icon }) => <button key={id} type="button" className={`dashboard-tab${activeTab === id ? ' active' : ''}`} role="tab" aria-selected={activeTab === id} onClick={() => setActiveTab(id)}><Icon size={16} /><span>{label}</span>{id === 'orders' && orders.length > 0 && <small>{orders.length}</small>}</button>)}</nav>
       <div className="dashboard-content">
@@ -71,17 +71,32 @@ function OverviewPanel({ customer, addresses, orders, wishlist, onSelectTab }) {
     <div className="dashboard-panel-heading"><div><span className="eyebrow">At a glance</span><h2>Your dashboard.</h2></div></div>
     <div className="dashboard-stats"><button type="button" onClick={() => onSelectTab('orders')}><span className="eyebrow">Orders</span><strong>{orders.length}</strong><small>View your history <ArrowRight size={13} /></small></button><button type="button" onClick={() => onSelectTab('wishlist')}><span className="eyebrow">Saved pieces</span><strong>{wishlist.length}</strong><small>Open your wishlist <ArrowRight size={13} /></small></button><button type="button" onClick={() => onSelectTab('addresses')}><span className="eyebrow">Addresses</span><strong>{addresses.length}</strong><small>Manage delivery details <ArrowRight size={13} /></small></button></div>
     <div className="dashboard-overview-grid">
-      <section className="dashboard-info-block"><div className="dashboard-block-heading"><div><span className="eyebrow">Your details</span><h3>{customer.name}</h3></div><button type="button" className="text-link" onClick={() => onSelectTab('profile')}>Edit <ArrowRight size={14} /></button></div><p>{customer.email}</p><p>{customer.phone}</p></section>
+      <section className="dashboard-info-block"><div className="dashboard-block-heading"><div><span className="eyebrow">Your details</span><h3>{customer.name || 'Customer'}</h3></div><button type="button" className="text-link" onClick={() => onSelectTab('profile')}>Edit <ArrowRight size={14} /></button></div><p>{customer.email}</p><p>{customer.phone}</p></section>
       <section className="dashboard-info-block"><div className="dashboard-block-heading"><div><span className="eyebrow">Latest order</span><h3>{latestOrder?.orderNumber ?? 'No orders yet'}</h3></div>{latestOrder && <Link className="text-link" to={`/account/orders/${encodeURIComponent(latestOrder.orderNumber)}`}>Track <ArrowRight size={14} /></Link>}</div><p>{latestOrder ? `${formatPrice(latestOrder.total)} · ${humanizeStatus(latestOrder.status)}` : 'Your first good thing is out there.'}</p></section>
     </div>
   </div>
 }
 
 function ProfilePanel({ customer, onSaved }) {
-  const [values, setValues] = useState({ name: customer.name ?? '', profileImage: customer.profileImage ?? '' })
+  const [values, setValues] = useState({
+    name: customer.name ?? '',
+    profileImage: customer.profileImage ?? '',
+    whatsappOptIn: customer.whatsappOptIn ?? false,
+  })
+  const [phone, setPhone] = useState(customer.phone ?? '')
+  const [phoneCode, setPhoneCode] = useState('')
+  const [phoneRequested, setPhoneRequested] = useState(false)
+  const [phoneResendSeconds, setPhoneResendSeconds] = useState(0)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
+
+  useEffect(() => {
+    if (phoneResendSeconds <= 0) return undefined
+    const timer = window.setTimeout(() => setPhoneResendSeconds((seconds) => seconds - 1), 1000)
+    return () => window.clearTimeout(timer)
+  }, [phoneResendSeconds])
+
   const submit = async (event) => {
     event.preventDefault()
     setBusy(true)
@@ -97,7 +112,76 @@ function ProfilePanel({ customer, onSaved }) {
       setBusy(false)
     }
   }
-  return <div className="dashboard-panel"><div className="dashboard-panel-heading"><div><span className="eyebrow">Personal details</span><h2>Edit your profile.</h2></div></div><form className="dashboard-form" onSubmit={submit}><label className="field">Full name<input value={values.name} onChange={(event) => setValues((current) => ({ ...current, name: event.target.value }))} autoComplete="name" minLength="2" required /></label><label className="field">Email address<input value={customer.email ?? ''} readOnly disabled /></label><label className="field">Phone number<input value={customer.phone ?? ''} readOnly disabled /></label><label className="field field-wide">Profile image URL<input type="url" value={values.profileImage} onChange={(event) => setValues((current) => ({ ...current, profileImage: event.target.value }))} placeholder="https://…" /></label>{error && <p className="form-error" role="alert">{error}</p>}{message && <p className="auth-message" role="status">{message}</p>}<button className="button button-dark" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save changes'} <Check size={16} /></button></form></div>
+  const sendPhoneCode = async () => {
+    if (!/^\+[1-9]\d{7,14}$/.test(phone.trim())) {
+      setError('Enter a phone number in international format, such as +14155550123.')
+      return
+    }
+
+    setBusy(true)
+    setError('')
+    setMessage('')
+    try {
+      const result = await requestPhoneVerification(phone.trim())
+      setPhoneRequested(true)
+      setPhoneCode('')
+      setPhoneResendSeconds(60)
+      setMessage(result.message)
+    } catch (requestError) {
+      setError(requestError.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const verifyPhone = async (event) => {
+    event.preventDefault()
+    setBusy(true)
+    setError('')
+    setMessage('')
+    try {
+      const result = await verifyProfilePhone(phone.trim(), phoneCode)
+      onSaved(result.user)
+      setPhoneRequested(false)
+      setPhoneResendSeconds(0)
+      setMessage(result.message)
+    } catch (requestError) {
+      setError(requestError.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return <div className="dashboard-panel">
+    <div className="dashboard-panel-heading"><div><span className="eyebrow">Personal details</span><h2>Edit your profile.</h2></div></div>
+    <form className="dashboard-form" onSubmit={submit}>
+      <label className="field">Full name<input value={values.name} onChange={(event) => setValues((current) => ({ ...current, name: event.target.value }))} autoComplete="name" minLength="2" required /></label>
+      <label className="field">Email address<input value={customer.email ?? ''} readOnly disabled /></label>
+      <label className="field field-wide">Profile image URL<input type="url" value={values.profileImage} onChange={(event) => setValues((current) => ({ ...current, profileImage: event.target.value }))} placeholder="https://…" /></label>
+      <label className="field field-wide whatsapp-opt-in">
+        <input type="checkbox" checked={values.whatsappOptIn} disabled={!customer.phoneVerified} onChange={(event) => setValues((current) => ({ ...current, whatsappOptIn: event.target.checked }))} />
+        <span>Send order updates to my WhatsApp{!customer.phoneVerified && <small>Verify your phone number first.</small>}</span>
+      </label>
+      {error && <p className="form-error" role="alert">{error}</p>}
+      {message && !phoneRequested && <p className="auth-message" role="status">{message}</p>}
+      <button className="button button-dark" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save changes'} <Check size={16} /></button>
+    </form>
+    <section className="profile-phone-section" aria-labelledby="profile-phone-heading">
+      <div><span className="eyebrow">Optional contact detail</span><h3 id="profile-phone-heading">Phone number</h3><p>Add a phone number now or verify it later. We’ll only save it after verification.</p></div>
+      <form className="profile-phone-form" onSubmit={verifyPhone}>
+        <label className="field">Phone number<input type="tel" value={phone} onChange={(event) => { setPhone(event.target.value); setValues((current) => ({ ...current, whatsappOptIn: false })); setPhoneRequested(false); setPhoneCode(''); setPhoneResendSeconds(0); setError(''); setMessage('') }} placeholder="+14155550123" autoComplete="tel" pattern="\+[1-9][0-9]{7,14}" maxLength="16" title="Use international E.164 format, for example +14155550123." /></label>
+        {customer.phoneVerified && phone === customer.phone && <span className="auth-verification-status" role="status">Phone number verified</span>}
+        {!phoneRequested
+          ? <button className="button button-outline" type="button" onClick={sendPhoneCode} disabled={busy || (customer.phoneVerified && phone === customer.phone)}>{busy ? 'Sending code…' : 'Send verification code'} <ArrowRight size={16} /></button>
+          : <>
+            {message && <span className="auth-verification-status" role="status">{message}</span>}
+            <label className="field">6-digit verification code<input inputMode="numeric" pattern="[0-9]{6}" maxLength="6" value={phoneCode} onChange={(event) => setPhoneCode(event.target.value.replace(/\D/g, '').slice(0, 6))} autoComplete="one-time-code" required /></label>
+            <button className="button button-dark" type="submit" disabled={busy || phoneCode.length !== 6}>{busy ? 'Verifying…' : 'Verify phone number'} <Check size={16} /></button>
+            <button className="text-link resend-code" type="button" onClick={sendPhoneCode} disabled={busy || phoneResendSeconds > 0}>{phoneResendSeconds > 0 ? `Resend code in ${phoneResendSeconds}s` : 'Resend code'}</button>
+          </>}
+      </form>
+    </section>
+  </div>
 }
 
 const emptyAddress = { label: '', fullName: '', phone: '', houseBuilding: '', street: '', city: '', state: '', pincode: '', country: '', isDefault: false }

@@ -21,7 +21,9 @@ export async function createOtpChallenge({ channel, identifier, purpose }) {
     await deliverOtp({ channel, identifier, code, purpose })
   } catch (error) {
     await OtpChallenge.deleteOne({ _id: challenge._id })
-    throw error
+    if (error instanceof AuthError) throw error
+    console.error('OTP delivery failed for a configured provider.')
+    throw new AuthError('Could not send a verification code right now. Please try again later.', 503)
   }
 }
 
@@ -42,11 +44,13 @@ export async function verifyAndConsumeOtp({ channel, identifier, purpose, code }
   const candidateHash = hashOtp(code, identifier, purpose)
   if (!safeHashEquals(candidateHash, challenge.codeHash)) {
     const updated = await OtpChallenge.findOneAndUpdate(
-      { _id: challenge._id, attempts: challenge.attempts },
+      { _id: challenge._id, attempts: { $lt: MAX_OTP_ATTEMPTS }, expiresAt: { $gt: now } },
       { $inc: { attempts: 1 } },
       { new: true },
     )
-    if (updated?.attempts >= MAX_OTP_ATTEMPTS) await OtpChallenge.deleteOne({ _id: updated._id })
+    if (updated?.attempts >= MAX_OTP_ATTEMPTS) {
+      await OtpChallenge.deleteOne({ _id: updated._id, attempts: { $gte: MAX_OTP_ATTEMPTS } })
+    }
     throw invalidCode
   }
 
