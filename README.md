@@ -1,93 +1,203 @@
-# Common Form - Men's Clothing Store
+# YAARI FITS
 
-**Common Form** is a men's clothing e-commerce application with a customer storefront, a staff dashboard, and a Node.js API. It supports product discovery, accounts, carts, checkout, fulfillment, verified product reviews, and operational product/order management.
+**Premium men's fashion commerce platform**
 
-> MongoDB is the live source of truth for products, inventory, and prices. The bundled storefront catalogue is retained as source data and imported using the instructions below; storefront listings, product details, cart previews, and checkout load the API catalogue.
+[![Node.js](https://img.shields.io/badge/Node.js-20%2B-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
+[![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=111827)](https://react.dev/)
+[![Express](https://img.shields.io/badge/Express-5-000000?logo=express&logoColor=white)](https://expressjs.com/)
+[![MongoDB](https://img.shields.io/badge/MongoDB-Mongoose-47A248?logo=mongodb&logoColor=white)](https://www.mongodb.com/)
+[![Vite](https://img.shields.io/badge/Vite-8-646CFF?logo=vite&logoColor=white)](https://vitejs.dev/)
+[![License](https://img.shields.io/badge/License-Not%20specified-lightgrey)](#license)
 
-## Table of Contents
+YAARI FITS is a full-stack men's clothing e-commerce application with a responsive customer storefront, a role-protected administration dashboard, and an Express API backed by MongoDB. The project supports catalogue discovery, account authentication, variant selection, wishlist and cart management, address profiles, checkout, order tracking, payment reconciliation, and operational administration.
 
-- [Features](#features)
-- [Technology Stack](#technology-stack)
-- [Project Structure](#project-structure)
-- [Installation](#installation)
-- [Environment Variables](#environment-variables)
-- [Database Setup](#database-setup)
-- [API Documentation](#api-documentation)
-- [Authentication Flow](#authentication-flow)
-- [Payment Flow](#payment-flow)
-- [Deployment](#deployment)
-- [Testing](#testing)
-- [Future Improvements](#future-improvements)
+Repository: [amreshchaurasiyatechedu/clothing-ecommerce-website](https://github.com/amreshchaurasiyatechedu/clothing-ecommerce-website)
 
-## Features
+---
 
-- Responsive storefront with search, price/size/color/brand/rating/category filters, and product sorting.
-- Product detail pages with variants, stock, wishlist, ratings, and buyer-verified reviews.
-- Email-and-password customer registration and login; email/phone OTP for account recovery and optional phone verification.
-- Persistent customer carts, saved addresses, checkout, order history, and tracking.
-- COD and Razorpay checkout for cards, UPI, and Google Pay.
-- Admin product/image/inventory management, order/customer views, coupons, analytics, and review moderation.
-- SendGrid email and Twilio SMS/WhatsApp notifications for account and order events.
-- Server-side validation, MongoDB input sanitization, rate limiting, CORS, JWT sessions, and role-based admin authorization.
+## Project Preview
+
+### Customer Storefront
+
+The existing storefront preview captures the live YAARI FITS homepage and product browsing experience.
+
+![YAARI FITS customer storefront homepage](docs/screenshots/storefront-home.png)
+
+### Administration Dashboard
+
+The dashboard preview shows the existing administrative dashboard interface.
+
+![YAARI FITS administration dashboard](docs/screenshots/admin-dashboard-demo.png)
+
+Additional recommended captures are listed in [Screenshots](#screenshots).
+
+---
+
+## Feature Status
+
+The status labels below describe what is implemented in source and what has independent verification.
+
+| Status | Meaning |
+| --- | --- |
+| **Implemented & tested** | Present in the application and covered by automated or browser verification. |
+| **Implemented** | Present in source but provider/account/live data verification may remain pending. |
+| **Configured when available** | Integrated behind environment variables; requires provider credentials. |
+| **Not verified** | Not safely reproducible without live credentials or a disposable production environment. |
+
+## Customer Features
+
+- **Accounts:** Registration, email/password login, email or phone login, refresh-session restoration, logout, forgot/reset password, and OTP flows — **implemented**.
+- **Development OTP delivery:** OTP challenge codes can be printed by the API terminal in development console mode — **implemented**; production delivery must use configured providers.
+- **Product discovery:** Home catalogue, category browsing, search, filtering, sorting, pagination, featured/new/trending products, and direct product pages — **implemented**.
+- **Product details:** Images, names, prices, descriptions, configured sizes, configured colors, availability, reviews, recommendations, and size/color variant selection — **implemented**.
+- **Shared variant selection:** Optional colors and sizes, automatic One Size handling, availability validation, and separate color/size cart variants — **implemented & browser tested against reported products**.
+- **Shopping cart:** Guest and authenticated cart persistence, quantity updates, variant separation, cart count synchronization, server-side cart validation, and cart refresh after page reload — **implemented**.
+- **Wishlist:** Add/remove wishlist items for authenticated customers — **implemented**.
+- **Profile and addresses:** Profile updates, password changes, phone verification, multiple delivery addresses, and default address management — **implemented**.
+- **Checkout and orders:** Saved-address checkout, Cash on Delivery, Razorpay online checkout, order creation, cancellation, order history, and order tracking — **implemented**.
+- **Reviews:** Approved customer review submission and retrieval where authenticated — **implemented**.
+
+## Administration Features
+
+- **Admin authentication:** Role-aware login, refresh-session restoration, logout, and server-side `admin` role protection — **implemented**.
+- **Dashboard:** Store overview and 14-day analytics data — **implemented**.
+- **Product management:** Create, edit, delete, search, image upload, variant configuration, and product listing — **implemented**.
+- **Category and brand management:** Category/subcategory and brand CRUD operations — **implemented**.
+- **Availability controls:** Individual and catalogue-wide active-product availability actions — **implemented**.
+- **Inventory management:** Stock and size/color inventory editing through the existing inventory interface — **implemented; availability semantics must remain separate from quantity records**.
+- **Orders:** Status updates, tracking fields, payment status visibility, and cancellation paths — **implemented**.
+- **Customers:** Customer account listing — **implemented**.
+- **Reviews and coupons:** Review moderation and coupon CRUD operations — **implemented**.
+- **Store settings:** Delivery threshold, delivery charge, expected delivery days, stock threshold, and order-notification settings — **implemented**.
+
+## Payments and Notifications
+
+- **Razorpay Checkout:** Cards, net banking, UPI, wallets, Google Pay/UPI, and server-side signature verification — **configured & implemented; live credentials/payment flows not verified**.
+- **Cash on Delivery:** COD order creation — **implemented**.
+- **Email:** SendGrid account and order email delivery service — **configured when credentials are supplied; live delivery not verified**.
+- **SMS:** Twilio SMS delivery and phone OTP delivery — **configured when credentials are supplied; live delivery not verified**.
+- **WhatsApp:** Twilio WhatsApp delivery through configured sender/template content — **configured when credentials are supplied; live delivery not verified**.
+- **Order notification queue:** MongoDB-backed notification queue, worker processing, retry tracking, and provider-event state — **implemented; production notification delivery requires provider setup**.
+
+---
 
 ## Technology Stack
 
-| Area | Technologies |
+### Customer Storefront
+
+| Technology | Actual Usage |
 | --- | --- |
-| Storefront and admin | React 19, Vite 8, React Router 7, Lucide React |
-| API | Node.js 20+, Express 5 |
-| Persistence | MongoDB, Mongoose 8 |
-| Authentication | bcrypt, JWT access tokens, hashed refresh sessions, email/phone OTP |
-| Payments | Razorpay |
-| Messaging | MongoDB outbox with SendGrid, Twilio SMS and opted-in WhatsApp |
-| Security | Helmet, CORS allowlist, Express rate limiting, Mongo input sanitization |
-| Tests | Node.js built-in test runner (`node:test`) |
+| [React 19](https://react.dev/) | Customer UI and state management |
+| [React Router 7](https://reactrouter.com/) | Storefront routes and navigation |
+| [Vite 8](https://vitejs.dev/) | Development server and production builds |
+| [Lucide React](https://lucide.dev/) | Interface iconography |
+| Custom CSS | Existing responsive styling; no Tailwind implementation is present |
+| [Node Test Runner](https://nodejs.org/api/test.html) | Storefront unit tests |
+| [Playwright Test](https://playwright.dev/) | Catalogue browser regression test infrastructure |
 
-## Project Structure
+### Admin Dashboard
 
-```text
-client/                 Customer storefront (Vite)
-  src/components/       Shared layout, product cards, product reviews
-  src/context/          Customer session and cart state
-  src/data/             Bundled sample catalog
-  src/lib/              API client
-  src/pages/             Catalog, checkout, account, order tracking
-  public/               Static assets
-admin/                  Staff dashboard (Vite)
-  src/lib/              Admin API client
-  src/                  Dashboard, products, inventory, orders, reviews
-server/                 Express API
-  src/auth/             Auth validation/errors
-  src/controllers/      Request handlers
-  src/models/           Mongoose schemas
-  src/routes/           Versioned API routes
-  src/services/         Email, Twilio, OTP, tokens, retention
-  src/middleware/       Auth, upload, security middleware
-  test/                 API/domain tests
-docs/screenshots/       README screenshots
+| Technology | Actual Usage |
+| --- | --- |
+| [React 19](https://react.dev/) | Admin dashboard UI |
+| [Vite 8](https://vitejs.dev/) | Development server and production builds |
+| [Lucide React](https://lucide.dev/) | Dashboard iconography |
+| Custom CSS | Existing admin styling |
+
+### Backend and Data
+
+| Technology | Actual Usage |
+| --- | --- |
+| [Node.js 20+](https://nodejs.org/) | Server runtime; package engines require Node.js 20 or newer |
+| [Express 5](https://expressjs.com/) | Versioned REST API |
+| [MongoDB](https://www.mongodb.com/) | Application database |
+| [Mongoose 8](https://mongoosejs.com/) | Models, validation, indexes, and persistence |
+| [bcryptjs](https://www.npmjs.com/package/bcryptjs) | Password hashing |
+| [jsonwebtoken](https://www.npmjs.com/package/jsonwebtoken) | Access-token and session authentication |
+| [Helmet](https://helmetjs.github.io/) | Security HTTP headers |
+| [express-rate-limit](https://express-rate-limit.mintlify.app/) | Authentication and API rate limiting |
+| [CORS](https://github.com/expressjs/cors) | Exact allowed-origin policy |
+| [cookie-parser](https://github.com/expressjs/cookie-parser) | Refresh-token cookie parsing |
+| [Multer](https://github.com/expressjs/multer) | Product image uploads |
+| [SendGrid](https://sendgrid.com/) | Transactional email delivery |
+| [Twilio](https://www.twilio.com/) | SMS and WhatsApp delivery |
+| [Razorpay](https://razorpay.com/docs/) | Payment order, signature verification, and webhook reconciliation |
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+    Customer["Customer Browser"] --> Store["React Storefront<br/>client / Vite"]
+    Admin["Administrator Browser"] --> Dashboard["React Admin Dashboard<br/>admin / Vite"]
+    Store --> API["Express API<br/>server / port 5000"]
+    Dashboard --> API
+    API --> MongoDB[(MongoDB<br/>Products, users, carts, orders)]
+    API --> Razorpay["Razorpay"]
+    API --> Notifications["SendGrid / Twilio"]
 ```
 
-## Screenshots
+### Project Structure
 
-Storefront homepage:
+```text
+.
+├── client/                 Customer storefront
+│   ├── public/             Public images and static storefront assets
+│   ├── src/
+│   │   ├── components/     Layout, cards, product modal and shared UI
+│   │   ├── context/        Store, session, cart and wishlist state
+│   │   ├── data/           Bundled catalogue/image support data
+│   │   ├── lib/            API, auth, inventory and variant utilities
+│   │   └── pages/          Home, catalogue, product, cart, checkout and account pages
+│   ├── test/               Node unit tests
+│   ├── e2e/                Playwright catalogue browser tests
+│   └── package.json
+├── admin/
+│   ├── public/             Admin/static product assets
+│   ├── src/
+│   │   ├── lib/            Admin API client
+│   │   └── App.jsx         Admin views and operational workflows
+│   └── package.json
+├── server/
+│   ├── src/
+│   │   ├── auth/           Validation and authentication errors
+│   │   ├── controllers/    HTTP request handlers
+│   │   ├── middleware/     JWT, admin roles, upload, CORS/security helpers
+│   │   ├── models/         Mongoose database models
+│   │   ├── routes/         Versioned Express route definitions
+│   │   ├── scripts/        Admin bootstrap and catalogue maintenance
+│   │   └── services/       OTP, tokens, email, Twilio, queues and retention
+│   ├── test/               Backend Node test suite
+│   └── package.json
+├── docs/screenshots/       Existing README screenshots
+└── .github/workflows/      GitHub Pages storefront deployment
+```
 
-![Common Form storefront homepage](docs/screenshots/storefront-home.png)
+---
 
-Admin dashboard layout (captured with illustrative mock data):
-
-![Common Form admin dashboard with demo data](docs/screenshots/admin-dashboard-demo.png)
-
-## Installation
+## Local Installation
 
 ### Prerequisites
 
-- Node.js 20 or newer and npm.
-- MongoDB Atlas or a local MongoDB replica set. Checkout uses transactions; a standalone MongoDB instance is insufficient.
-- Optional provider accounts for OTP/email, payment, and SMS/WhatsApp delivery.
+- Windows 10/11, macOS, or Linux
+- [Node.js 20 or newer](https://nodejs.org/)
+- npm
+- MongoDB, preferably with replica-set support for checkout transactions
+- Git
+- VS Code or another editor
+- Chrome for the catalogue Playwright configuration
 
-### Configure the API
+### Clone the Repository
 
-From the repository root, copy the example files once; do not overwrite an existing `.env`:
+```powershell
+git clone https://github.com/amreshchaurasiyatechedu/clothing-ecommerce-website.git
+cd clothing-ecommerce-website
+```
+
+### Configure Environment Files
+
+Copy each example to its local environment file. Do not commit `.env` files or secret values.
 
 ```powershell
 Copy-Item server/.env.example server/.env
@@ -95,200 +205,404 @@ Copy-Item client/.env.example client/.env.local
 Copy-Item admin/.env.example admin/.env.local
 ```
 
-Edit `server/.env` with a MongoDB replica-set URI, unique `JWT_SECRET` and `OTP_PEPPER` values (both at least 32 characters), and the exact local client origins. Generate the secrets rather than reusing example values. If credentials from an earlier copy of the example file were ever deployed, rotate them. `OTP_DELIVERY_MODE=console` is enabled only with `NODE_ENV=development`; password-recovery and phone-verification OTP codes are printed only in the backend terminal, and the API response contains no code. Production must use configured providers. The API refuses to start without MongoDB, a valid JWT secret, and an OTP pepper.
+Set independent random values containing at least 32 characters for `JWT_SECRET` and `OTP_PEPPER`. They must not be equal. Configure the MongoDB replica-set URI, exact frontend origins, and provider credentials only when testing those integrations.
 
-### Install and Run
-
-Install each project in its own terminal:
+### Install Dependencies
 
 ```powershell
 cd server
 npm ci
+
+cd ../client
+npm ci
+
+cd ../admin
+npm ci
+
+cd ..
+```
+
+### Run the Applications
+
+Use three PowerShell terminals.
+
+**Backend API**
+
+```powershell
+cd server
 npm run dev
 ```
+
+The default API URL is `http://localhost:5000`; the health endpoint is `http://localhost:5000/api/v1/health`.
+
+**Customer Storefront**
 
 ```powershell
 cd client
-npm ci
 npm run dev
 ```
+
+Default URL: `http://localhost:5173`
+
+**Admin Dashboard**
 
 ```powershell
 cd admin
-npm ci
 npm run dev
 ```
 
-The usual local URLs are `http://localhost:5000` (API), `http://localhost:5173` (storefront), and `http://localhost:5174` (admin). Use the same `localhost` host in both browsers; switching between `localhost` and `127.0.0.1` can prevent the browser from sending the refresh cookie. `GET /api/v1/health` confirms the API has connected to MongoDB.
+Default URL: `http://localhost:5174`
 
-Create the first admin explicitly with `INITIAL_ADMIN_NAME`, `INITIAL_ADMIN_EMAIL`, `INITIAL_ADMIN_PHONE` (E.164), and `INITIAL_ADMIN_PASSWORD`, then run `npm run admin` from `server/` (`npm run admin:create` is an equivalent alias). Remove the bootstrap password from the environment after creating the account.
+Keep the hostname consistent. Using `localhost` in one application and `127.0.0.1` in another can cause refresh cookies and origin checks to behave differently.
+
+### Initial Catalogue Import
+
+The API stores catalogue data in MongoDB and includes catalogue maintenance scripts.
+
+```powershell
+cd server
+npm run products:import
+```
+
+Use the verify mode to inspect the imported catalogue without changing it:
+
+```powershell
+npm run products:verify
+```
+
+### Create the First Administrator
+
+Configure one-time bootstrap variables in `server/.env`, then run:
+
+```powershell
+cd server
+npm run admin
+```
+
+The script reads `INITIAL_ADMIN_NAME`, `INITIAL_ADMIN_EMAIL`, `INITIAL_ADMIN_PHONE`, and `INITIAL_ADMIN_PASSWORD`. Remove the bootstrap password after the account exists. Customer accounts are never automatically promoted to administrator.
+
+---
 
 ## Environment Variables
 
-### API (`server/.env`)
+### Backend: `server/.env`
+
+| Variable | Required/Optional | Purpose |
+| --- | --- | --- |
+| `PORT` | Optional | API port; defaults to `5000`. |
+| `NODE_ENV` | Required for production | `development` enables development console OTP behavior; `production` enables production cookie defaults. |
+| `OTP_DELIVERY_MODE` | Optional | Set to `console` for development-only OTP terminal output. |
+| `MONGODB_URI` | Required | MongoDB replica-set-compatible connection string. |
+| `CLIENT_ORIGINS` | Required | Comma-separated exact storefront/admin origins for CORS and trusted-origin checks. |
+| `JWT_SECRET` | Required | Independent signing secret; minimum 32 characters. |
+| `OTP_PEPPER` | Required | Independent OTP hashing secret; minimum 32 characters and different from JWT secret. |
+| `TRUST_PROXY` | Optional | Trusted reverse-proxy setting; leave empty for direct local exposure. |
+| `REFRESH_COOKIE_SAME_SITE` | Optional | `strict`, `lax`, or `none`; production defaults to `none` and requires Secure cookies. |
+| `FREE_SHIPPING_THRESHOLD` | Optional | Free-shipping threshold. |
+| `DELIVERY_CHARGE` | Optional | Checkout delivery charge. |
+| `DELIVERY_PINCODE_PREFIXES` | Optional | Comma-separated Indian delivery PIN prefixes. |
+| `PAYMENT_CURRENCY` | Optional | Checkout currency; backend payment logic currently targets INR. |
+| `EXPECTED_DELIVERY_DAYS` | Optional | Delivery estimate used by admin/settings and checkout. |
+| `ORDER_RETENTION_DAYS` | Optional | Delivered-order retention period; default 15; `0` disables cleanup. |
+| `PRODUCT_UPLOAD_DIR` | Optional | Persistent product upload directory. |
+| `RAZORPAY_KEY_ID` | Payment integration | Public Razorpay API key. |
+| `RAZORPAY_KEY_SECRET` | Payment integration | Razorpay API secret. |
+| `RAZORPAY_WEBHOOK_SECRET` | Payment integration | Separate signed webhook secret. |
+| `SENDGRID_API_KEY` | Email integration | SendGrid API key. |
+| `SENDGRID_FROM_EMAIL` | Email integration | Verified sender email. |
+| `TWILIO_ACCOUNT_SID` | SMS/OTP integration | Twilio account SID. |
+| `TWILIO_AUTH_TOKEN` | SMS/OTP integration | Twilio account authentication token. |
+| `TWILIO_FROM_NUMBER` | SMS integration | Twilio SMS sender number. |
+| `TWILIO_WHATSAPP_FROM` | WhatsApp integration | Twilio WhatsApp sender address. |
+| `TWILIO_WHATSAPP_CONTENT_SID` | WhatsApp integration | Approved WhatsApp template/content SID. |
+| `INITIAL_ADMIN_NAME` | Bootstrap only | Initial administrator name. |
+| `INITIAL_ADMIN_EMAIL` | Bootstrap only | Initial administrator email. |
+| `INITIAL_ADMIN_PHONE` | Bootstrap only | Initial administrator phone in E.164 format. |
+| `INITIAL_ADMIN_PASSWORD` | Bootstrap only | Temporary initial administrator password; remove after bootstrap. |
+
+### Storefront: `client/.env.local`
 
 | Variable | Purpose |
 | --- | --- |
-| `PORT` | HTTP port; Render supplies this in production. |
-| `NODE_ENV` | Set to `production` on Render to enable secure refresh cookies. |
-| `MONGODB_URI` | Atlas or replica-set connection string. |
-| `CLIENT_ORIGINS` | Comma-separated exact storefront/admin origins; no wildcard. |
-| `JWT_SECRET`, `OTP_PEPPER` | Independent random secrets, minimum 32 characters each. |
-| `REFRESH_COOKIE_SAME_SITE` | Optional `strict`, `lax`, or `none`; defaults to `lax` in development and `none` in production. `none` always requires `Secure`. |
-| `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | Server-side Razorpay credentials. |
-| `RAZORPAY_WEBHOOK_SECRET` | Separate Razorpay webhook secret configured for `POST /api/v1/webhooks/razorpay`; required for signed payment-capture reconciliation. |
-| `SENDGRID_API_KEY`, `SENDGRID_FROM_EMAIL` | SendGrid key and verified sender; required for order and account email delivery. |
-| `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER` | Twilio credentials and sender for SMS/phone OTP and verified-phone order alerts. |
-| `TWILIO_WHATSAPP_FROM`, `TWILIO_WHATSAPP_CONTENT_SID` | Optional WhatsApp sender and approved template; order updates are sent only to opted-in customers. |
-| `FREE_SHIPPING_THRESHOLD`, `DELIVERY_CHARGE`, `PAYMENT_CURRENCY`, `EXPECTED_DELIVERY_DAYS` | Checkout defaults. Prices and currency are INR. |
-| `ORDER_RETENTION_DAYS` | Delivered-order hard-delete age; defaults to 15, `0` disables. Review legal retention needs. |
-| `PRODUCT_UPLOAD_DIR` | Optional durable product-image directory; default is `server/uploads/products`. |
-| `INITIAL_ADMIN_NAME`, `INITIAL_ADMIN_EMAIL`, `INITIAL_ADMIN_PHONE`, `INITIAL_ADMIN_PASSWORD` | One-time admin bootstrap inputs; remove after use. |
+| `VITE_API_URL` | Public API base URL ending in `/api/v1`, for example `http://localhost:5000/api/v1`. |
 
-### Frontends (Vercel or `.env.local`)
+### Admin: `admin/.env.local`
 
 | Variable | Purpose |
 | --- | --- |
-| `VITE_API_URL` | Public API base URL ending in `/api/v1`; it is bundled into browser code and must contain no secrets. |
+| `VITE_API_URL` | Public API base URL ending in `/api/v1`. |
 
-Never put MongoDB credentials, `JWT_SECRET`, `OTP_PEPPER`, Razorpay secret, Twilio token, or SendGrid key in client/admin variables.
+Never place server secrets in `VITE_*` variables because Vite exposes frontend environment values to the browser.
 
-## Database Setup
+---
 
-1. Create a MongoDB Atlas project and cluster.
-2. Create a database user with least-privilege read/write access to the application database.
-3. Restrict Atlas Network Access to the Render service's outbound IPs when possible. Avoid `0.0.0.0/0` in production.
-4. Copy the Atlas SRV connection string, set the database name (for example, `mens_clothing_store`), and put it in `MONGODB_URI`.
-5. Checkout requires transactions, so use Atlas or another replica set.
-6. For local MongoDB, configure and restart the existing service with `--replSet rs0`, preserving its current data directory. Initialize the single-node replica set once with `mongosh "mongodb://127.0.0.1:27017/admin" --eval "rs.initiate()"`, then wait for it to elect a primary. The example URI includes `?replicaSet=rs0`; do not start a second MongoDB process or point the application at a standalone instance.
-7. Import the existing bundled catalogue from the repository root or `server/`:
+## API Reference
 
-   ```powershell
-   cd server
-   npm run products:import -- --dry-run
-   npm run products:import
-   npm run products:verify
-   ```
+All routes use the `/api/v1` base prefix. Authentication uses the access token supplied by the frontend API client plus an HttpOnly refresh cookie where applicable.
 
-   The dry run validates every bundled product without connecting to MongoDB (the current bundled catalogue contains 187 unique product IDs). The import uses stable bundled product IDs and insert-only upserts, so rerunning it adds missing records without overwriting admin edits. Existing bundled images, sizes, colors, descriptions, categories, brands, collections, and sale prices are preserved. Inventory is initialized to zero because the bundled data does not represent verified stock. Products default to unavailable; an admin must explicitly mark a product Available before it can be ordered.
+### Authentication
 
-7. `products:verify` confirms all 187 bundled IDs exist in MongoDB and reports any missing IDs. Then open the admin dashboard and go to **Products**; its count and searchable, paginated list are loaded from MongoDB (including records beyond the first 100). Check bundled IDs such as `everyday-tee`, `mens-zip-107`, and `winter-checked-shirt`.
+| Method | Route | Auth | Description |
+| --- | --- | --- | --- |
+| `POST` | `/auth/otp/request` | No | Request an account/recovery OTP. |
+| `POST` | `/auth/otp/verify` | No | Verify an OTP challenge. |
+| `POST` | `/auth/register` | No | Register a customer account. |
+| `POST` | `/auth/login` | No | Customer login. |
+| `POST` | `/auth/admin/login` | No | Administrator login. |
+| `POST` | `/auth/logout` | Trusted origin | Revoke the session and clear refresh-cookie state. |
+| `POST` | `/auth/refresh` | Trusted origin + cookie | Restore a session using the refresh token. |
+| `POST` | `/auth/forgot-password` | No | Start password recovery. |
+| `POST` | `/auth/reset-password` | No | Complete password recovery. |
+| `GET` | `/auth/me` | Customer/Admin | Retrieve the current account. |
 
-Product-title corrections are available as a preview-first, title-only migration. Run `npm run products:names` to review the proposed bundled names and the IDs whose primary images are shared and need manual review. Run `npm run products:names -- --check` from `server/` to compare against the connected database without changing it. To apply safe matches, run `npm run products:names -- --apply`; MongoDB records are changed only when their current name still matches the original bundled name, so missing products and admin-edited names are skipped. The script does not change IDs, SKUs, inventory, images, prices, variants, or orders.
+### Products and Categories
 
-New products created or edited in admin are immediately available from the MongoDB-backed storefront API. An already-open storefront reloads the catalogue when its browser tab regains focus. Product collection membership, visibility, and clearance flags are managed in the existing product editor. The admin build serves the existing storefront image assets so bundled product images can also be previewed while editing.
+| Method | Route | Auth | Description |
+| --- | --- | --- | --- |
+| `GET` | `/products` | No | List/search/filter the public product catalogue. |
+| `GET` | `/products/search` | No | Search products. |
+| `GET` | `/products/filter` | No | Filter products. |
+| `GET` | `/products/recommendations` | No | Retrieve public recommendation feed data. |
+| `GET` | `/products/:productId` | No | Retrieve a product by MongoDB-supported product ID/slug. |
+| `GET` | `/products/:productId/recommendations` | No | Retrieve related recommendations. |
+| `GET` | `/products/:productId/reviews` | No | Retrieve approved reviews. |
+| `POST/PATCH/DELETE` | `/products/...` | Customer/Admin where applicable | Product reviews and admin product management. |
+| `GET` | `/categories` | No | List storefront categories. |
+| `GET` | `/delivery/pincode/:pincode` | No | Check delivery PIN availability. |
 
-## API Documentation
+### Cart, Wishlist, Profile and Orders
 
-All endpoints are prefixed with `/api/v1`. Protected endpoints require `Authorization: Bearer <accessToken>`; admin endpoints additionally require the admin role. Refresh/logout also require a trusted `Origin` because they use the HttpOnly refresh cookie.
+| Method | Route | Auth | Description |
+| --- | --- | --- | --- |
+| `GET` | `/cart` | Customer | Retrieve the customer cart. |
+| `POST` | `/cart/merge-guest` | Customer | Merge guest cart lines after sign-in. |
+| `POST/PATCH/DELETE` | `/cart/items...` | Customer | Add, update, or remove cart items. |
+| `DELETE` | `/cart` | Customer | Clear the customer cart. |
+| `GET/PATCH` | `/users/me` and `/users/me/dashboard` | Customer | Profile dashboard and account updates. |
+| `POST` | `/users/me/phone/request` | Customer | Request profile-phone OTP. |
+| `POST` | `/users/me/phone/verify` | Customer | Verify profile-phone OTP. |
+| `GET/POST/PATCH/DELETE` | `/users/me/addresses...` | Customer | Manage saved addresses. |
+| `GET/PUT/DELETE` | `/users/me/wishlist/...` | Customer | Read and manage wishlist entries. |
+| `GET` | `/users/me/orders` | Customer | Retrieve customer order history. |
+| `GET` | `/users/me/orders/:orderNumber` | Customer | Retrieve one customer order. |
 
-| Area | Routes | Notes |
-| --- | --- | --- |
-| Health | `GET /health` | Returns API health after database connection. |
-| Auth | `POST /auth/otp/request`, `/auth/otp/verify`, `/auth/register`, `/auth/login`, `/auth/refresh`, `/auth/logout`, `/auth/forgot-password`, `/auth/reset-password`; `GET /auth/me` | Registration accepts email and password only and signs in the new customer. Password recovery uses email/phone OTP; optional phone verification is separate. Customer and admin sign-in use password authentication. |
-| Products | `GET /products`, `/products/search`, `/products/filter`, `/products/:productId` | Query supports `q`, category, brand, size, color, min/max price, rating, sort, page, and limit. |
-| Product reviews | `GET /products/:productId/reviews`; `POST`, `PATCH`, `DELETE /products/:productId/reviews[/reviewId]`; `GET /users/me/reviews/:productId` | Customer writes require a qualifying purchase; new/edited reviews await moderation. |
-| Product admin | `GET /admin/products`, `POST /products`, `PATCH /products/:productId`, `DELETE /products/:productId`; `POST /admin/products/images` | Admin only. Product lists are paginated; `DELETE` archives and hides the product instead of deleting historical order references. Archived items can be restored in the product editor. Image upload accepts JPEG/PNG/WebP/GIF, up to eight files at 5 MB each. |
-| Cart | `GET /cart`, `POST /cart/items`, `PATCH /cart/items/:itemId`, `DELETE /cart/items/:itemId`, `DELETE /cart` | Authenticated; the API validates product availability and configured options. |
-| Customer | `/users/me/dashboard`, `/users/me/addresses`, `/users/me/wishlist`, `/users/me/orders`, `/users/me/orders/:orderNumber`, `POST /users/me/phone/request`, `POST /users/me/phone/verify` | Authenticated and scoped to the current user. Phone verification is optional; WhatsApp order updates require explicit profile opt-in. Phone OTP routes are rate-limited. |
-| Checkout | `POST /checkout/orders`, `/checkout/orders/:orderNumber/verify`, `/checkout/orders/:orderNumber/cancel` | COD or Razorpay-backed online payment. |
-| Admin operations | `/admin/overview`, `/admin/analytics`, `/admin/orders`, `/admin/customers`, `/admin/categories`, `/admin/reviews`, `/admin/coupons`, `/admin/settings` | Admin only; order status update is `PATCH /admin/orders/:orderNumber/status`. |
+### Checkout and Payments
 
-Product API sort values are `newest`, `price`, `rating`, and `name`; use `order=asc|desc`, `page`, and `limit` (maximum 100). The storefront also presents its own `Popular` and `Highest rated` sorting controls.
+| Method | Route | Auth | Description |
+| --- | --- | --- | --- |
+| `POST` | `/checkout/orders` | Customer | Create COD or Razorpay checkout order. |
+| `POST` | `/checkout/orders/:orderNumber/verify` | Customer | Verify a Razorpay payment callback. |
+| `POST` | `/checkout/orders/:orderNumber/cancel` | Customer | Cancel an eligible unpaid order. |
+| `POST` | `/webhooks/razorpay` | Razorpay signature | Reconcile signed payment webhook events. |
 
-## Authentication Flow
+### Admin
 
-1. Registration accepts only email and password, hashes the password with bcrypt, assigns the default customer role, and signs the customer in. Name and phone can be added later; registration does not require OTP.
-2. Password recovery and optional phone verification use OTPs. Email OTPs use SendGrid and phone OTPs use Twilio SMS in production. In explicit development console mode, the OTP appears only in the backend terminal. OTPs are single-use, expire after ten minutes, and have five attempts. Only an HMAC digest is stored.
-3. Customer and admin password login use bcrypt hashes; admin APIs independently verify the database-backed admin role. Password reset verifies a reset-purpose OTP and sends a completion email.
-4. The API issues a 15-minute JWT access token and a random refresh token. The refresh token is stored only as a hash in MongoDB and sent as an HttpOnly cookie (Secure in production).
-5. Browser clients keep access tokens in memory and use the refresh cookie with an allowlisted Origin. Admin APIs also check the database-backed admin role.
+Admin routes require a valid access session with MongoDB role `admin`.
 
-## Order Notifications
+| Group | Examples |
+| --- | --- |
+| Identity | `GET /admin/me` |
+| Products | `GET /admin/products`, `PATCH /admin/products/availability/all`, image uploads, and public product CRUD |
+| Dashboard | `GET /admin/overview`, `GET /admin/analytics` |
+| Orders | `GET /admin/orders`, `PATCH /admin/orders/:orderNumber/status` |
+| Customers | `GET /admin/customers` |
+| Categories/Brands | CRUD routes under `/admin/categories` and `/admin/brands` |
+| Reviews/Coupons/Settings | CRUD and moderation routes under `/admin/reviews`, `/admin/coupons`, and `/admin/settings` |
 
-1. Confirmed COD orders and Razorpay orders only enqueue customer notifications after the order/payment transaction commits. A MongoDB outbox records each event and channel with a unique idempotency key; provider calls happen asynchronously and cannot fail or cancel checkout.
-2. Temporary provider failures are retried with bounded backoff (up to five attempts). Missing provider configuration is recorded as a failed notification with a safe configuration reason. Delivery status, attempt counts, and configuration failures are visible in Admin → Orders; completed records retain status history but discard recipient and message payload data.
-3. Email goes to the registered customer email. SMS goes only to the customer's verified profile phone number. WhatsApp is off by default and requires explicit opt-in in the profile, a verified phone, `TWILIO_WHATSAPP_FROM`, and an approved `TWILIO_WHATSAPP_CONTENT_SID` template.
-4. Configure an approved, event-aware WhatsApp template with variables `1` customer name, `2` event-specific update, `3` order ID, `4` formatted amount, `5` estimated delivery date (labeled as an estimate), and `6` tracking link or availability message. The same template must render each event variable rather than hardcoding confirmation copy. Twilio/provider acceptance is not a guarantee of final carrier delivery.
-5. Delivery estimates are calculated from the store's configured expected-delivery days when the order is created, saved with the order, and displayed in the `Asia/Kolkata` timezone as estimates rather than guarantees. The outbox uses at-least-once delivery: if a process crashes after a provider accepts a message but before the sent status is saved, a retry may send a duplicate.
+For exact request bodies and controller validation, inspect the route and controller files under [server/src/routes/](server/src/routes/) and [server/src/controllers/](server/src/controllers/).
 
-## Payment Flow
+---
 
-1. Checkout sends address selection and payment method; it never sends a trusted price.
-2. The API reloads product prices and availability from MongoDB, validates configured size/color options, calculates totals, and creates the order in a transaction. The current product-level availability mode does not track or cap quantities.
-3. COD orders are confirmed directly. For Razorpay/UPI/Google Pay, the API creates a Razorpay order and returns the public checkout key and order data.
-4. After Razorpay Checkout, the API verifies the signature, fetches the payment, validates order ID/amount/currency, captures authorized payments, and marks the order paid/processing.
-5. Cancellation/expiry of eligible unpaid orders restores cart lines. Historical orders with reserved inventory restore their recorded stock; current availability-mode orders do not change quantity records. The authenticated callback verifies the payment signature and fetches the payment from Razorpay. The webhook independently verifies the signature over the exact raw body, records provider event IDs idempotently, and reconciles captured payments; configure the same endpoint in the Razorpay dashboard and set its separate webhook secret. A captured payment for an already-cancelled order is marked paid for truthful payment reporting and requires manual review; the API does not automatically refund it.
+## Product and Inventory Behavior
 
-### Product availability and quantity policy
+- MongoDB is the live catalogue source of truth.
+- Public active products are visible, not archived, and controlled by `isAvailable`.
+- `isAvailable === true` is the purchase-eligibility rule used by the shared storefront logic and backend checks.
+- A missing/null or `false` availability value should be treated as unavailable/admin review rather than inferred to be purchasable.
+- Legacy stock fields are not allowed to override the explicit product-level availability rule in the shared boolean availability model.
+- Product names, colors, sizes, images, and server-side prices come from the MongoDB product record.
+- One Size selections can be selected automatically when configured by the product.
+- Separate cart lines retain separate product ID, size, and color combinations.
 
-The admin Products editor and Inventory view expose an explicit Available/Unavailable setting. Products without an explicit Available setting remain unavailable, including older MongoDB documents missing this field. Configured sizes and colors remain selectable independently of availability. In the selected boolean-only mode, checkout validates that the product is Available and the chosen options belong to it, but it does not reserve/decrement stock or limit quantity. This can oversell physical stock; do not use this mode if quantity-based oversell prevention is required.
+---
 
-## Deployment
+## Screenshots
 
-Deploy the backend first, then the two frontends.
+Existing screenshots are stored in [`docs/screenshots/`](docs/screenshots/):
 
-### MongoDB Atlas
+- [`storefront-home.png`](docs/screenshots/storefront-home.png) — customer homepage preview
+- [`admin-dashboard-demo.png`](docs/screenshots/admin-dashboard-demo.png) — admin dashboard preview
 
-Create the cluster, least-privilege database user, and network allowlist. Use the SRV URI as Render's `MONGODB_URI`. Do not use a standalone MongoDB deployment because checkout transactions require a replica set.
+Recommended additional captures before final submission:
 
-### Render Backend
+- Customer registration and login
+- Email/phone OTP console demonstration
+- Product catalogue and category browsing
+- Quick View with selected color/size
+- Product detail page
+- Wishlist and cart
+- Checkout with address and payment selection
+- Customer order history/tracking
+- Admin product/editor and inventory views
+- Admin customer and order management
 
-Create a Web Service with root directory `server`, build command `npm ci`, start command `npm start`, and health check `/api/v1/health`. Use Node 20+. Configure the server environment variables from the table above, set `NODE_ENV=production`, and set `CLIENT_ORIGINS` to exact production Vercel origins. Keep provider credentials only in Render's secret environment settings.
+Keep screenshots free of real customer information, authorization tokens, payment credentials, and administrator secrets.
 
-For product uploads, attach a persistent disk mounted at `/var/data` and set `PRODUCT_UPLOAD_DIR=/var/data/uploads/products`; otherwise images can be lost on redeploy. Persistent disks require a paid Render service. The delivered-order cleanup runs hourly in-process, so use an always-on service or move cleanup to a Render Cron Job before using an instance that sleeps.
+---
 
-Create the initial admin once with `npm run admin` and temporary `INITIAL_ADMIN_*` variables, then remove the bootstrap password. The default 15-day `ORDER_RETENTION_DAYS` permanently deletes delivered order records; confirm legal retention obligations, increase it, or set `0` to disable deletion.
+## Testing and Quality Assurance
 
-### Vercel Frontends
-
-Create two Vercel projects from the same repository:
-
-| Project | Root Directory | Environment variable |
-| --- | --- | --- |
-| Storefront | `client` | `VITE_API_URL=https://<render-service>.onrender.com/api/v1` |
-| Admin | `admin` | `VITE_API_URL=https://<render-service>.onrender.com/api/v1` |
-
-Vercel detects Vite and builds `dist`. The `vercel.json` files rewrite client-side routes to `index.html`. After deployment, add both exact Vercel production origins (and any custom domains) to Render's `CLIENT_ORIGINS`, then redeploy the API. The refresh token is an HttpOnly cookie. For reliable session restoration, serve the frontends and API on the same site (for example, custom domains under the same registrable domain); browsers may block cookies when the API is on a third-party site such as a separate Render hostname. Keep `credentials: include` enabled. Vercel only needs the public API URL—never provider secrets.
-
-### GitHub Pages Storefront Preview
-
-The `Deploy storefront to GitHub Pages` workflow builds the customer storefront from `client/` and publishes it whenever a commit is pushed to `main`. In the repository, open **Settings → Pages** and set the build source to **GitHub Actions**. After the workflow succeeds, the storefront is available at:
-
-`https://amreshchaurasiyatechedu.github.io/clothing-ecommerce-website/`
-
-GitHub Pages serves the static storefront only. Account login, OTP, saved carts, checkout, order tracking, and admin operations need the Express API and MongoDB to be deployed separately. Before deploying, add a repository Actions variable named `VITE_API_URL` under **Settings → Secrets and variables → Actions → Variables**. Set it to the public HTTPS API base URL ending in `/api/v1` (for example, `https://your-api-service.onrender.com/api/v1`). The Pages workflow stops with an explicit error if this variable is missing or malformed instead of publishing a site configured to call localhost. Also allow the Pages origin in the API's `CLIENT_ORIGINS`.
-
-### Provider Setup and Smoke Test
-
-- **Razorpay:** configure test API keys and a distinct webhook secret, subscribe the webhook to `payment.captured`, and point it to `/api/v1/webhooks/razorpay`. Test callback and webhook reconciliation against Razorpay test mode before enabling live payments. Provider refunds still require a separately authorized refund workflow.
-- **SendGrid:** verify the sender/domain, then set `SENDGRID_API_KEY` and `SENDGRID_FROM_EMAIL` on Render.
-- **Twilio:** configure SMS sender/OTP; configure an approved WhatsApp sender and Content template for out-of-session messages.
-- Check `GET https://<render-service>.onrender.com/api/v1/health`, then test account/OTP, admin product changes, COD, Razorpay test payment, tracking, and notifications.
-
-## Testing
-
-From the repository root, run these in the individual directories:
+### Backend
 
 ```powershell
 cd server
 npm test
+```
 
-cd ../client
+The backend suite uses Node's built-in test runner and covers authentication validation, security middleware, product/cart/checkout logic, category, order retention, notifications, and review behavior.
+
+### Customer Storefront
+
+```powershell
+cd client
 npm run lint
+npm test
 npm run build
+```
 
-cd ../admin
+Available scripts:
+
+- `npm run lint` — storefront lint
+- `npm test` — storefront Node unit tests
+- `npm run build` — Vite production build
+- `npm run test:catalogue` — Playwright catalogue regression
+- `npm run preview` — serve the production build locally
+
+The Playwright configuration uses normal Chrome when installed at:
+
+```text
+C:\Program Files\Google\Chrome\Application\chrome.exe
+```
+
+Start the backend and storefront, then run the catalogue test:
+
+```powershell
+npm run test:catalogue
+```
+
+The browser suite reads active catalogue data from the real catalogue API and is designed to test Quick View/product identity, configured colors/sizes, availability, and Add to Cart behavior across the catalogue.
+
+### Admin Dashboard
+
+```powershell
+cd admin
 npm run lint
 npm run build
 ```
 
-The server suite uses Node's built-in test runner and covers validation/domain logic, security middleware, and unauthenticated route protection without requiring a live database or provider credentials. Full registration, product CRUD, persistent cart, COD/online payment, and notification delivery require an isolated MongoDB replica set and configured test providers.
+### Verification Status
 
-## Future Improvements
+- Backend automated tests: verified in prior local runs.
+- Storefront unit tests: verified in prior local runs.
+- Storefront production build: verified in prior local runs.
+- Admin production build: verified in prior local runs.
+- Reported Quick View products: browser spot-tested.
+- Full catalogue Playwright result: pending a completed retained end-to-end run on an authorized local environment.
+- Razorpay live credentials and payment capture: not verified without provider credentials.
+- SendGrid and Twilio live delivery: not verified without provider credentials.
+- Production cookie behavior: verify against the exact deployed domains.
 
-- Add Razorpay webhooks, refund execution, and idempotent reconciliation.
-- Move uploaded images to durable object storage/CDN.
-- Add Playwright end-to-end tests against an isolated replica-set database and provider mocks.
-- Use a shared rate-limit store and external worker/cron for multi-instance production deployments.
-- Add audit logs and configurable record-retention policies aligned with regional requirements.
+---
+
+## Security
+
+- Passwords are hashed using the project's existing bcrypt implementation.
+- Access authentication uses signed JWTs with HTTP bearer handling.
+- Refresh sessions use HttpOnly cookies.
+- Customer registration/login, OTP, recovery, and session endpoints are rate-limited.
+- Admin routes verify both authentication and MongoDB-backed `role === "admin"` authorization.
+- JWT and OTP pepper values are independent secrets with startup minimum-length checks.
+- CORS accepts configured exact origins rather than wildcards.
+- Trusted-origin middleware protects sensitive refresh/logout operations.
+- Helmet, request-body limits, MongoDB input sanitization, and cookie parsing are enabled.
+- Product/cart/checkout validation belongs to the backend as well as the frontend.
+- Razorpay callbacks verify signatures and webhook payloads are reconciled against signed raw webhook bodies.
+- Frontend environment variables contain public API URLs only—never private provider secrets.
+
+For production, rotate every previous/shared secret, use an HTTPS origin, configure exact CORS origins, and store environment values only in the hosting provider's secret manager.
+
+---
+
+## Deployment
+
+### GitHub Pages Storefront
+
+The repository includes `.github/workflows/deploy.yml`, which builds and publishes `client/dist` to GitHub Pages for pushes to `main`.
+
+The live pages workflow requires a repository variable:
+
+```text
+Settings → Secrets and variables → Actions → Variables
+Name: VITE_API_URL
+Value: https://your-api.example.com/api/v1
+```
+
+The workflow rejects missing or non-HTTPS API values. It also uses `/clothing-ecommerce-website/` as the Vite base path. GitHub Pages hosts static files only; login, MongoDB carts, OTP, checkout, and administration require an independently deployed API.
+
+### Customer/Admin Frontends on Vercel
+
+Create separate Vercel projects with root directories `client` and `admin`. Both use Vite and include SPA rewrite configuration in their local `vercel.json` files.
+
+Set each project's public API variable:
+
+```text
+VITE_API_URL=https://your-api.example.com/api/v1
+```
+
+### Express API on Render or a Node Host
+
+Use Node.js 20+, run `npm ci`, and start with `npm start` from `server/`.
+
+Production configuration should include:
+
+- `NODE_ENV=production`
+- `MONGODB_URI` pointing to a supported replica-set/Mongo-compatible deployment
+- independent `JWT_SECRET` and `OTP_PEPPER`
+- exact HTTPS customer/admin origins in `CLIENT_ORIGINS`
+- `OTP_DELIVERY_MODE=console` removed or disabled
+- configured Razorpay, SendGrid, and Twilio variables as required
+- `TRUST_PROXY` matching the reverse proxy
+- `REFRESH_COOKIE_SAME_SITE=none` only with secure cross-site cookies
+- a persistent disk or external storage for uploaded product images
+
+The health endpoint is `/api/v1/health`.
+
+MongoDB Atlas/Render and other hosting names are supported by configuration, but no provider account is assumed to be currently deployed by this repository alone.
+
+---
+
+## Contribution
+
+Contributions are welcome.
+
+1. Fork the repository.
+2. Create a focused feature or bug-fix branch.
+3. Keep storefront, admin, and server changes separated when their behavior is independent.
+4. Add or update tests alongside functional changes.
+5. Run the relevant lint, test, and build commands before opening a pull request.
+6. Do not commit `.env`, credentials, OTP codes, payment secrets, database dumps, customer records, or private uploads.
+
+Please include reproduction steps, expected behavior, observed behavior, affected application(s), and relevant screenshots/logs in issues.
+
+## License
+
+No license file or SPDX license declaration is currently included in this repository. The project therefore has no specified open-source license. Add a license before permitting reuse or redistribution outside the owner's intended submission/portfolio context.
+
+---
+
+## Repository
+
+- GitHub: [amreshchaurasiyatechedu/clothing-ecommerce-website](https://github.com/amreshchaurasiyatechedu/clothing-ecommerce-website)
+- Storefront: `client/`
+- Admin dashboard: `admin/`
+- API: `server/`
