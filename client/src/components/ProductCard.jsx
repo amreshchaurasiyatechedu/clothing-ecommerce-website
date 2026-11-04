@@ -14,8 +14,8 @@ export function ProductCard({ product, rating = product.rating ?? 0, reviewCount
   const colors = product.colors?.length ? product.colors : [product.color].filter(Boolean)
   const sizes = product.sizes?.length ? product.sizes : []
   const { size: selectedSize, color: selectedColor, selectSize, selectColor } = useVariantSelection(product)
-  const isSizeAvailable = (size) => !isVariantOptionOutOfStock(product, 'size', size)
-  const isColorAvailable = (color) => !isVariantOptionOutOfStock(product, 'color', color)
+  const isSizeAvailable = (size) => !isVariantOptionOutOfStock(product, 'size', size, selectedColor)
+  const isColorAvailable = (color) => !isVariantOptionOutOfStock(product, 'color', color, selectedSize)
   const [adding, setAdding] = useState(false)
   const [quantity, setQuantity] = useState(1)
   const quickViewRef = useRef(null)
@@ -109,8 +109,8 @@ export function ProductCard({ product, rating = product.rating ?? 0, reviewCount
             <div className="quick-view-price"><strong>{formatPrice(product.price)}</strong>{product.compareAt > product.price && <del>{formatPrice(product.compareAt)}</del>}{discountPercent > 0 && <span>{discountPercent}% OFF</span>}</div>
             <p className="quick-view-fabric">Fabric: {product.material}</p>
             <p className={`quick-view-stock${availabilityStatus !== 'available' ? ` ${availabilityStatus}` : ''}`} role="status">{stockLabel}</p>
-            {colors.length > 0 && <label className="quick-view-select">Color<select value={selectedColor} onChange={(event) => selectColor(event.target.value)}><option value="">Choose a color</option>{colors.map((color) => <option key={color} value={color}>{color}</option>)}</select></label>}
-            {sizes.length > 0 && <label className="quick-view-select">Size<select value={selectedSize} onChange={(event) => selectSize(event.target.value)}><option value="">Choose a size</option>{sizes.map((size) => <option key={size} value={size}>{size}</option>)}</select></label>}
+            {colors.length > 0 && <label className="quick-view-select">Color<select value={selectedColor} onChange={(event) => selectColor(event.target.value)}><option value="">Choose a color</option>{colors.map((color) => <option key={color} value={color} disabled={!isColorAvailable(color)}>{color}{isColorAvailable(color) ? '' : ' - Out of Stock'}</option>)}</select></label>}
+            {sizes.length > 0 && <label className="quick-view-select">Size<select value={selectedSize} onChange={(event) => selectSize(event.target.value)}><option value="">Choose a size</option>{sizes.map((size) => <option key={size} value={size} disabled={!isSizeAvailable(size)}>{size}{isSizeAvailable(size) ? '' : ' - Out of Stock'}</option>)}</select></label>}
             <div className="quantity-selector" aria-label="Quantity">
               <button type="button" aria-label="Decrease quantity" disabled={quantity <= 1} onClick={() => setQuantity((current) => Math.max(1, current - 1))}><Minus size={15} /></button>
               <span>{quantity}</span>

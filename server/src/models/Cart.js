@@ -4,8 +4,8 @@ const { Schema } = mongoose
 
 const cartItemSchema = new Schema({
   productId: { type: String, required: true, trim: true },
-  size: { type: String, required: true, trim: true },
-  color: { type: String, required: true, trim: true },
+  size: { type: String, default: '', trim: true, maxlength: 40 },
+  color: { type: String, default: '', trim: true, maxlength: 40 },
   quantity: { type: Number, required: true, min: 1, validate: Number.isInteger },
 }, { timestamps: true })
 

@@ -29,8 +29,29 @@ export function getVariantStock(product, size, color) {
   return Number.isInteger(variant?.stock) && variant.stock >= 0 ? variant.stock : null
 }
 
-export function isVariantOptionOutOfStock(_product, _dimension, _value) {
-  return false
+function hasCompleteVariantInventory(product) {
+  if (!Array.isArray(product?.variantInventory) || product.variantInventory.length === 0
+    || !Array.isArray(product?.sizes) || !Array.isArray(product?.colors)) return false
+  const expected = new Set(product.sizes.flatMap((size) => product.colors.map((color) => `${size}\u0000${color}`)))
+  const actual = new Set(product.variantInventory.map((variant) => `${variant?.size}\u0000${variant?.color}`))
+  return expected.size > 0
+    && expected.size === product.variantInventory.length
+    && actual.size === product.variantInventory.length
+    && [...expected].every((variant) => actual.has(variant))
+}
+
+export function isVariantOptionOutOfStock(product, dimension, value, selectedOtherOption = '') {
+  if (!hasCompleteVariantInventory(product)) return false
+  const variants = product.variantInventory.filter((variant) => variant?.[dimension] === value)
+  const matchingVariants = selectedOtherOption
+    ? variants.filter((variant) => {
+        const otherDimension = dimension === 'size' ? 'color' : 'size'
+        return variant?.[otherDimension] === selectedOtherOption
+      })
+    : variants
+
+  if (matchingVariants.length === 0) return true
+  return matchingVariants.every((variant) => Number.isInteger(variant?.stock) && variant.stock === 0)
 }
 
 export function getColorSwatch(color) {
@@ -71,5 +92,17 @@ export function isVariantPurchasable(product, size, color, quantity = 1) {
   const colors = Array.isArray(product?.colors) ? product.colors : []
   const sizeValid = sizes.length === 0 || (typeof size === 'string' && sizes.includes(size))
   const colorValid = colors.length === 0 || (typeof color === 'string' && colors.includes(color))
-  return sizeValid && colorValid
+  if (!sizeValid || !colorValid) return false
+
+  const selectedSize = sizes.length > 0 ? size : ''
+  const selectedColor = colors.length > 0 ? color : ''
+  if (hasCompleteVariantInventory(product)) {
+    const variants = product.variantInventory.filter((variant) =>
+      (!selectedSize || variant.size === selectedSize)
+      && (!selectedColor || variant.color === selectedColor),
+    )
+    if (variants.length === 0) return false
+    return variants.every((variant) => !(Number.isInteger(variant?.stock) && variant.stock === 0))
+  }
+  return true
 }

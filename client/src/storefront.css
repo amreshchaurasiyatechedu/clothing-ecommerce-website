@@ -269,7 +269,7 @@ img { display: block; max-width: 100%; }
 .product-selection-status.out-of-stock { color: #8d403b; }
 .product-selection-status.review { color: #80652b; }
 .product-card-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-.product-card-actions .button { min-width: 0; min-height: 36px; gap: 5px; padding: 0 7px; font-size: 8px; }
+.product-card-actions .button { min-width: 0; min-height: 36px; gap: 5px; padding: 0 7px; font-size: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .product-add-button { background: var(--ink); color: var(--paper); }
 .product-add-button:hover { background: var(--green); }
 .product-quick-view-button { border-color: var(--line); background: transparent; color: var(--ink); }

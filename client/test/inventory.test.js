@@ -24,7 +24,7 @@ test('legacy stock lookup does not control product-level availability', () => {
 })
 
 test('all configured size and color options remain selectable independently of stock records', () => {
-  assert.equal(isVariantOptionOutOfStock(partialProduct, 'color', 'White'), false)
+  assert.equal(isVariantOptionOutOfStock(partialProduct, 'color', 'White'), true)
   assert.equal(isVariantOptionOutOfStock(partialProduct, 'color', 'Black'), false)
   assert.equal(isVariantOptionOutOfStock(partialProduct, 'size', 'M'), false)
 })

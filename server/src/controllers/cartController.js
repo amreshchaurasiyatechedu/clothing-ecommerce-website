@@ -79,6 +79,7 @@ export const addCartItem = asyncHandler(async (request, response) => {
   const { productId, size, color } = request.body ?? {}
   if (typeof productId !== 'string' || !productId.trim()) throw new CartError('productId is required.')
   const quantity = request.body.quantity ?? 1
+  validateQuantity(quantity, null)
   const product = await getProductVariant(productId.trim(), size, color)
   const cart = await findOrCreateCart(request.user.id)
   const existing = cart.items.find((item) => item.productId === product.productId && item.size === size && item.color === color)

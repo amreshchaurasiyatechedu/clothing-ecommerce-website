@@ -229,8 +229,15 @@ export function StoreProvider({ children }) {
       setNotice('Choose a valid whole-number quantity.')
       return false
     }
-    if (customer && !isVariantPurchasable(product, selectedSize, selectedColor, quantityToAdd)) {
-      setNotice(product.isAvailable !== true ? 'This product is currently unavailable.' : 'Choose a valid size and color for this product.')
+    if (!isVariantPurchasable(product, selectedSize, selectedColor, quantityToAdd)) {
+      if (product.isAvailable !== true) setNotice('This product is currently unavailable.')
+      else {
+        const missing = [
+          Array.isArray(product.sizes) && product.sizes.length > 0 && !selectedSize ? 'size' : '',
+          Array.isArray(product.colors) && product.colors.length > 0 && !selectedColor ? 'color' : '',
+        ].filter(Boolean)
+        setNotice(missing.length ? `Choose a ${missing.join(' and ')} for this product.` : 'Choose a valid, available size and color combination.')
+      }
       return false
     }
     if (customer) {

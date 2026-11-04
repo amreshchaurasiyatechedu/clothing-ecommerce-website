@@ -399,8 +399,8 @@ function ProductDetailsContent({ productId }) {
   const availabilityStatus = getProductAvailabilityStatus(product)
   const isAvailable = availabilityStatus === 'available'
   const canPurchase = isVariantPurchasable(product, size, color, quantity)
-  const isSizeAvailable = (option) => !isVariantOptionOutOfStock(product, 'size', option)
-  const isColorAvailable = (option) => !isVariantOptionOutOfStock(product, 'color', option)
+  const isSizeAvailable = (option) => !isVariantOptionOutOfStock(product, 'size', option, color)
+  const isColorAvailable = (option) => !isVariantOptionOutOfStock(product, 'color', option, size)
   const price = product.discountPrice ?? product.price
   const originalPrice = product.discountPrice ? product.price : product.compareAt
   const discount = originalPrice ? Math.round((1 - price / originalPrice) * 100) : 0

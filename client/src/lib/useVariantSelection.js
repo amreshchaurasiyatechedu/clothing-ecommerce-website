@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { isVariantOptionOutOfStock } from './inventory.js'
+import { getVariantStock } from './inventory.js'
 
 export function useVariantSelection(product) {
   const productId = product?.id ?? product?.productId
@@ -11,17 +11,29 @@ export function useVariantSelection(product) {
   const color = colors.includes(saved.color) ? saved.color : ''
 
   const selectSize = (nextSize) => {
-    if (!sizes.includes(nextSize) || isVariantOptionOutOfStock(product, 'size', nextSize)) return
     setSelections((current) => {
       const currentSelection = current[productId] ?? { size: '', color: '' }
+      if (!sizes.includes(nextSize)) return current
+      const stock = colors.length > 0 && currentSelection.color
+        ? getVariantStock(product, nextSize, currentSelection.color)
+        : getVariantStock(product, nextSize, colors[0] ?? '')
+      if (Number.isInteger(stock) && stock === 0) {
+        return { ...current, [productId]: { ...currentSelection, size: nextSize, color: '' } }
+      }
       return { ...current, [productId]: { ...currentSelection, size: nextSize } }
     })
   }
 
   const selectColor = (nextColor) => {
-    if (!colors.includes(nextColor) || isVariantOptionOutOfStock(product, 'color', nextColor)) return
     setSelections((current) => {
       const currentSelection = current[productId] ?? { size: '', color: '' }
+      if (!colors.includes(nextColor)) return current
+      const stock = sizes.length > 0 && currentSelection.size
+        ? getVariantStock(product, currentSelection.size, nextColor)
+        : getVariantStock(product, sizes[0] ?? '', nextColor)
+      if (Number.isInteger(stock) && stock === 0) {
+        return { ...current, [productId]: { ...currentSelection, size: '', color: nextColor } }
+      }
       return { ...current, [productId]: { ...currentSelection, color: nextColor } }
     })
   }

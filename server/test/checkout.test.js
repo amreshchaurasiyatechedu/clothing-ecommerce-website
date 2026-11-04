@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createHmac } from 'node:crypto'
-import { buildExpiredPaymentOrderFilter, buildOrderItems, CheckoutError, summarizeOrder, validateCheckoutRequest, validateDeliveryAddress, validateRazorpayPayment, verifyRazorpaySignature } from '../src/controllers/checkoutController.js'
+import { buildExpiredPaymentOrderFilter, buildOrderItems, CheckoutError, getRazorpay, summarizeOrder, validateCheckoutRequest, validateDeliveryAddress, validateRazorpayPayment, verifyRazorpaySignature } from '../src/controllers/checkoutController.js'
 import { verifyRazorpayWebhookSignature } from '../src/controllers/razorpayWebhookController.js'
 import { errorHandler } from '../src/middleware/errorHandler.js'
 import { buildCodOrderConfirmation, buildOrderUpdateNotification, buildTwilioOrderNotification } from '../src/services/orderNotification.js'
@@ -102,6 +102,29 @@ test('Razorpay payment signatures are verified against the server secret', () =>
   assert.equal(verifyRazorpaySignature(orderId, paymentId, signature, secret), true)
   assert.equal(verifyRazorpaySignature(orderId, paymentId, `${signature.slice(0, -2)}00`, secret), false)
   assert.equal(verifyRazorpaySignature(orderId, paymentId, signature, ''), false)
+  assert.equal(verifyRazorpaySignature(orderId, paymentId, 'not-a-64-character-hex-signature', secret), false)
+})
+
+test('Razorpay SDK initialization rejects missing credentials without contacting Razorpay', () => {
+  const originalKeyId = process.env.RAZORPAY_KEY_ID
+  const originalKeySecret = process.env.RAZORPAY_KEY_SECRET
+  try {
+    delete process.env.RAZORPAY_KEY_ID
+    delete process.env.RAZORPAY_KEY_SECRET
+    assert.throws(() => getRazorpay(), (error) => error instanceof CheckoutError
+      && error.statusCode === 503
+      && /not configured/.test(error.message))
+
+    process.env.RAZORPAY_KEY_ID = 'rzp_test_mock'
+    process.env.RAZORPAY_KEY_SECRET = 'mock-secret'
+    const instance = getRazorpay()
+    assert.ok(instance)
+  } finally {
+    if (originalKeyId === undefined) delete process.env.RAZORPAY_KEY_ID
+    else process.env.RAZORPAY_KEY_ID = originalKeyId
+    if (originalKeySecret === undefined) delete process.env.RAZORPAY_KEY_SECRET
+    else process.env.RAZORPAY_KEY_SECRET = originalKeySecret
+  }
 })
 
 test('Razorpay webhook signatures authenticate the exact raw request body', () => {

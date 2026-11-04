@@ -127,7 +127,7 @@ export function summarizeOrder(items) {
   })
 }
 
-function getRazorpay() {
+export function getRazorpay() {
   if (!process.env.RAZORPAY_KEY_ID || !process.env.RAZORPAY_KEY_SECRET) {
     throw new CheckoutError('Razorpay checkout is not configured.', 503)
   }
@@ -143,6 +143,7 @@ function orderResponse(order) {
 
 export function verifyRazorpaySignature(orderId, paymentId, signature, secret) {
   if (![orderId, paymentId, signature, secret].every((value) => typeof value === 'string' && value.length > 0)) return false
+  if (!/^[a-f\d]{64}$/i.test(signature)) return false
   const expected = createHmac('sha256', secret).update(`${orderId}|${paymentId}`).digest()
   const supplied = Buffer.from(signature, 'hex')
   return supplied.length === expected.length && timingSafeEqual(supplied, expected)

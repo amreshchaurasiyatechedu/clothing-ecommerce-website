@@ -56,6 +56,30 @@ export function validateVariant(product, size, color) {
   if (colors.length > 0 && (typeof color !== 'string' || !colors.includes(color))) {
     throw new CartError('Choose an available color for this product.')
   }
+  const sizesComplete = Array.isArray(product.sizes) && product.sizes.length > 0
+  const colorsComplete = Array.isArray(product.colors) && product.colors.length > 0
+  const expectedVariants = sizesComplete && colorsComplete
+    ? new Set(product.sizes.flatMap((size) => product.colors.map((color) => `${size}\u0000${color}`)))
+    : null
+  const actualVariants = Array.isArray(product.variantInventory) && expectedVariants
+    ? new Set(product.variantInventory.map((variant) => `${variant?.size}\u0000${variant?.color}`))
+    : new Set()
+  const completeVariantInventory = Boolean(expectedVariants
+    && product.variantInventory?.length === expectedVariants.size
+    && actualVariants.size === expectedVariants.size
+    && [...expectedVariants].every((variant) => actualVariants.has(variant)))
+  if (completeVariantInventory) {
+    const selectedSize = sizes.length > 0 ? size : ''
+    const selectedColor = colors.length > 0 ? color : ''
+    const variants = product.variantInventory.filter((variant) =>
+      (!selectedSize || variant.size === selectedSize)
+      && (!selectedColor || variant.color === selectedColor),
+    )
+    if (variants.length === 0) throw new CartError('Choose a valid size and color combination for this product.', 409)
+    if (variants.every((variant) => Number.isInteger(variant.stock) && variant.stock === 0)) {
+      throw new CartError('This size and color combination is out of stock.', 409)
+    }
+  }
 }
 
 export function mergeCartItems(currentItems, guestItems, productsById) {
