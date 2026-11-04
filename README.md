@@ -25,7 +25,6 @@ Explore the customer-facing YAARI FITS shopping experience, designed to provide 
 
 The screenshot below showcases an earlier version of the YAARI FITS storefront homepage. It is included for documentation and reference purposes. The actual storefront design and layout may evolve as the project continues to receive updates and improvements.
 
-**Preview:** [View Storefront Homepage](https://github.com/amreshchaurasiyatechedu/clothing-ecommerce-website/blob/main/docs/screenshots/storefront-home.png)
 
 > **Note:** This screenshot represents a previous version of the interface and may not reflect the current live storefront design.
 
