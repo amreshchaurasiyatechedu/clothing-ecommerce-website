@@ -17,11 +17,17 @@ Repository: [amreshchaurasiyatechedu/clothing-ecommerce-website](https://github.
 
 ## Project Preview
 
-### Customer Storefront
+## 🛍️ Customer Storefront
 
-The existing storefront preview captures the live YAARI FITS homepage and product browsing experience.
+The YAARI FITS Customer Storefront provides customers with an intuitive and modern shopping experience, featuring a clean interface, product discovery, and seamless browsing.
 
-![YAARI FITS customer storefront homepage](docs/screenshots/storefront-home.png)
+### Homepage Preview
+
+The screenshot below showcases an earlier version of the YAARI FITS storefront interface. It is included for documentation and reference purposes. The actual storefront design and layout may evolve as the project continues to receive updates and improvements.
+
+**Preview:** [View Storefront Homepage](https://github.com/amreshchaurasiyatechedu/clothing-ecommerce-website/blob/main/docs/screenshots/storefront-home.png)
+
+> **Note:** This screenshot represents a previous version of the interface and may not reflect the current live storefront design.
 
 ### Administration Dashboard
 
