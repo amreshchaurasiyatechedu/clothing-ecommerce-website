@@ -19,23 +19,41 @@ Repository: [amreshchaurasiyatechedu/clothing-ecommerce-website](https://github.
 
 ## 🛍️ Customer Storefront
 
-The YAARI FITS Customer Storefront provides customers with an intuitive and modern shopping experience, featuring a clean interface, product discovery, and seamless browsing.
+Explore the customer-facing YAARI FITS shopping experience, designed to provide a smooth and modern online shopping journey.
 
-### Homepage Preview
+### Homepage
 
-The screenshot below showcases an earlier version of the YAARI FITS storefront interface. It is included for documentation and reference purposes. The actual storefront design and layout may evolve as the project continues to receive updates and improvements.
+The screenshot below showcases an earlier version of the YAARI FITS storefront homepage. It is included for documentation and reference purposes. The actual storefront design and layout may evolve as the project continues to receive updates and improvements.
 
 **Preview:** [View Storefront Homepage](https://github.com/amreshchaurasiyatechedu/clothing-ecommerce-website/blob/main/docs/screenshots/storefront-home.png)
 
 > **Note:** This screenshot represents a previous version of the interface and may not reflect the current live storefront design.
 
-### Administration Dashboard
+### Product Browsing
 
-The dashboard preview shows the existing administrative dashboard interface.
+<!-- Add your product listing screenshot here -->
+
+### Shopping Cart & Checkout
+
+<!-- Add your cart and checkout screenshots here -->
+
+---
+
+## ⚙️ Administration Dashboard
+
+The administration panel provides centralized management of products, orders, categories, customers and store operations.
+
+### Admin Dashboard Preview
 
 ![YAARI FITS administration dashboard](docs/screenshots/admin-dashboard-demo.png)
 
-Additional recommended captures are listed in [Screenshots](#screenshots).
+### Product & Order Management
+
+<!-- Add relevant admin screenshots here -->
+
+---
+
+**Note:** Storefront and administration screenshots represent separate areas of the YAARI FITS application.
 
 ---
 
